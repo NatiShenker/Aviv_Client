@@ -1,10 +1,6 @@
 import { useEffect } from "react";
 import { prefetchInstituteDevices } from "@/services/devicesService";
-import {
-  getCachedLocations,
-  getLocationsAndVirtualLocations,
-  type LocationsQuery,
-} from "@/services/locationsService";
+import { getCachedLocations, getLocationsAndVirtualLocations } from "@/services/locationsService";
 import { prefetchReasons } from "@/services/reasonsService";
 import { getCachedTrainees, getTrainees } from "@/services/traineesService";
 import { isEmptyList, useAsyncResource, type AsyncResource } from "@/shared/hooks/useAsyncResource";
@@ -24,11 +20,6 @@ interface TraineesListData {
 export function useTraineesListData(institute: InstituteWithWingsDto | null): TraineesListData {
   const instituteId = institute?.id ?? null;
 
-  const locationsQueryFor = (selectedInstituteId: number): LocationsQuery => ({
-    instituteIds: [selectedInstituteId],
-    wingIds: institute?.wings.map((wing) => wing.wingId) ?? [],
-  });
-
   const trainees = useAsyncResource({
     requestKey: instituteId,
     load: (selectedInstituteId) => getTrainees([selectedInstituteId]),
@@ -36,10 +27,11 @@ export function useTraineesListData(institute: InstituteWithWingsDto | null): Tr
     isEmpty: isEmptyList,
   });
 
+  // כל מיקומי הפנימייה. הצמצום לאגפים שנבחרו נעשה מקומית, ולכן סינון האגף לא משנה את הבקשה
   const locations = useAsyncResource({
     requestKey: instituteId,
-    load: (selectedInstituteId) => getLocationsAndVirtualLocations(locationsQueryFor(selectedInstituteId)),
-    readCache: (selectedInstituteId) => getCachedLocations(locationsQueryFor(selectedInstituteId)),
+    load: (selectedInstituteId) => getLocationsAndVirtualLocations([selectedInstituteId]),
+    readCache: (selectedInstituteId) => getCachedLocations([selectedInstituteId]),
   });
 
   // המכשירים ורשימות הסיבות נטענים ברקע מיד אחרי החניכים, כדי שהטפסים ייפתחו איתם (ספק 00 §6; KC-1)

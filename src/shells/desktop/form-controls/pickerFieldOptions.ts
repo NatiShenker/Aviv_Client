@@ -38,3 +38,29 @@ export const MUTED_VALUE_SX = {
 export const PLACEHOLDER_VALUE_SX = {
   "& .MuiSelect-select": { color: "var(--color-text-muted)" },
 } as const;
+
+interface PickerTextFieldIdentity {
+  id?: string;
+  labelId: string;
+  ariaLabel?: string;
+  required?: boolean;
+}
+
+/**
+ * ה-props של שדה הטקסט שבתוך בוררי התאריך והשעה: ה-id שאליו הטופס מעביר פוקוס, והשם הנגיש על ה-input עצמו.
+ * ה-aria עובר דרך slotProps.htmlInput ולא דרך inputProps: inputProps של TextField הוצא משימוש ב-MUI 7
+ * לטובת htmlInput, והבורר ממזג את htmlInput עם ה-props שהוא עצמו נותן ל-input (onPaste, inputMode)
+ */
+export function buildPickerTextFieldProps({ id, labelId, ariaLabel, required }: PickerTextFieldIdentity) {
+  return {
+    id,
+    fullWidth: true,
+    slotProps: {
+      htmlInput: {
+        "aria-labelledby": ariaLabel ? undefined : labelId,
+        "aria-label": ariaLabel,
+        "aria-required": required,
+      },
+    },
+  };
+}

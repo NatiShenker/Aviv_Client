@@ -4,6 +4,7 @@ import TraineeDrawer from "@/features/trainee-actions/desktop/TraineeDrawer";
 import { ACTIONS_SCREEN } from "@/features/trainee-actions/desktop/traineeDrawerScreens";
 import { useTraineeDrawer } from "@/features/trainee-actions/desktop/useTraineeDrawer";
 import DesktopInstituteSelector from "@/features/trainees-list/desktop/DesktopInstituteSelector";
+import AppIcon from "@/shared/components/AppIcon";
 import DesktopPage from "@/shells/desktop/DesktopPage";
 import { useInstitutes } from "@/store/institutesContext";
 import type { WingDto } from "@/types/organization.schema";
@@ -54,8 +55,12 @@ function DesktopTraineesListContent() {
   return (
     <>
       <div className="flex shrink-0 items-center justify-between gap-4">
-        {/* 20/500: דרגה אחת מעל הכותרת במובייל (18), כמו הבורר שלידה (16 במובייל, 18 כאן) */}
-        <h1 className="text-xl font-medium">{TRAINEES_LIST_TEXTS.title}</h1>
+        {/* האייקון לפני הכותרת רק בדסקטופ (ספק 01 §8.1): במובייל השורה צרה, והמסגרת של המארח כבר נושאת את המיתוג */}
+        <div className="flex items-center gap-2">
+          <AppIcon name="personType" size="title" />
+          {/* 20/500: דרגה אחת מעל הכותרת במובייל (18), כמו הבורר שלידה (16 במובייל, 18 כאן) */}
+          <h1 className="text-xl font-medium">{TRAINEES_LIST_TEXTS.title}</h1>
+        </div>
         {/* הבורר יורש את הגופן והצבע מהעוטף, ורוחבו לפי שם הפנימייה */}
         <div className="min-w-0 max-w-80 text-lg font-medium text-text-primary">
           <DesktopInstituteSelector />

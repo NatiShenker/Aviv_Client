@@ -1,3 +1,4 @@
+import personTypeIconUrl from "@/assets/PersonTypeIcon.svg";
 import AccessTimeIcon from "@mui/icons-material/AccessTime";
 import AddIcon from "@mui/icons-material/Add";
 import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
@@ -36,6 +37,7 @@ export type AppIconName =
   | "timer"
   | "warning"
   | "person"
+  | "personType"
   | "back"
   | "chevronLeft"
   | "chevronDown"
@@ -66,6 +68,8 @@ export const APP_ICONS: Record<AppIconName, AppIconSource> = {
   timer: TimerOutlinedIcon,
   warning: ErrorOutlineIcon,
   person: PersonIcon,
+  // אדם עם גלגל שיניים, לפני כותרת רשימת החניכים בדסקטופ. קובץ מתוך הפרויקט עד שתהיה כתובת האחסון (pending-decisions)
+  personType: personTypeIconUrl,
   // ב-RTL "חזרה" מצביע ימינה
   back: ArrowForwardIcon,
   chevronLeft: ChevronLeftIcon,

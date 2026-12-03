@@ -193,3 +193,5 @@ A small component used by one parent stays a private component in the parent's f
 ## Icons
 
 - Use `AppIcon` and the registry in `src/shared/components/appIcons.ts`. Production icons are image files from storage (`<img src>`). An entry is either that URL or a temporary `@mui/icons-material` component.
+- Until the storage address exists, an icon file may live in `src/assets` and be imported as an asset URL (webpack `asset/resource` for `.png` and `.svg`; `personType` does this). The switch to storage is the registry entry only.
+- An image icon that fails to load is replaced by an empty box of the same size, so the layout around it does not move.

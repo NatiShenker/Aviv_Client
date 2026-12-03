@@ -3,7 +3,12 @@ import { he } from "date-fns/locale";
 import { IpsDatePicker } from "ui-library";
 import FieldLabelText from "@/shared/components/form/FieldLabelText";
 import type { DateFieldProps } from "@/shared/components/form/formControls";
-import { DATE_DISPLAY_FORMAT, DATE_FIELD_LOCALE_TEXT, MUTED_VALUE_SX } from "./pickerFieldOptions";
+import {
+  DATE_DISPLAY_FORMAT,
+  DATE_FIELD_LOCALE_TEXT,
+  MUTED_VALUE_SX,
+  buildPickerTextFieldProps,
+} from "./pickerFieldOptions";
 import { dateToIsoDate, isoDateToDate } from "./pickerValues";
 import { usePickerDraft } from "./usePickerDraft";
 
@@ -47,15 +52,7 @@ export default function DesktopDateField({
         error={error}
         helperText={helperText}
         slotProps={{
-          textField: {
-            id,
-            fullWidth: true,
-            inputProps: {
-              "aria-labelledby": ariaLabel ? undefined : labelId,
-              "aria-label": ariaLabel,
-              "aria-required": required,
-            },
-          },
+          textField: buildPickerTextFieldProps({ id, labelId, ariaLabel, required }),
         }}
         sx={muted ? MUTED_VALUE_SX : undefined}
       />

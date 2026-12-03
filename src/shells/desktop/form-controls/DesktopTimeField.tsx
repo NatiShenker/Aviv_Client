@@ -2,7 +2,7 @@ import { useId } from "react";
 import { IpsTimePicker } from "ui-library";
 import FieldLabelText from "@/shared/components/form/FieldLabelText";
 import type { TimeFieldProps } from "@/shared/components/form/formControls";
-import { TIME_DISPLAY_FORMAT, TIME_FIELD_LOCALE_TEXT } from "./pickerFieldOptions";
+import { TIME_DISPLAY_FORMAT, TIME_FIELD_LOCALE_TEXT, buildPickerTextFieldProps } from "./pickerFieldOptions";
 import { momentToTime, timeToMoment } from "./pickerValues";
 import { usePickerDraft } from "./usePickerDraft";
 
@@ -44,15 +44,7 @@ export default function DesktopTimeField({
         helperText={helperText}
         slotProps={{
           field: { clearable: isClearable },
-          textField: {
-            id,
-            fullWidth: true,
-            inputProps: {
-              "aria-labelledby": ariaLabel ? undefined : labelId,
-              "aria-label": ariaLabel,
-              "aria-required": required,
-            },
-          },
+          textField: buildPickerTextFieldProps({ id, labelId, ariaLabel, required }),
         }}
       />
     </div>
