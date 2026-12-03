@@ -70,6 +70,7 @@ export type GetPermissionsForInstituteResponse = number[];
 export interface GetLocationsAndVirtualLocationsRequest {
   clientIds: number[];
   instituteIds: number[];
+  /** מיקום נכלל כשהפנימייה שלו או האגף שלו ברשימה. מאביב נשלח ריק: הצמצום לפי אגף מקומי (ספק 01 §6.2) */
   wingIds: number[];
 }
 

@@ -8,31 +8,29 @@ import type {
   WingLocationDto,
 } from "@/types/organization.schema";
 
-export interface LocationsQuery {
-  instituteIds: number[];
-  wingIds: number[];
-}
+// המיקומים האחרונים לכל צירוף פנימיות, כמו ברשימת החניכים
+const locationsCache = createQueryCache<number[], WingLocationDto[]>(idsKey);
 
-const locationsCache = createQueryCache<LocationsQuery, WingLocationDto[]>(
-  ({ instituteIds, wingIds }) => `${idsKey(instituteIds)}|${idsKey(wingIds)}`,
-);
-
-/** המיקומים והמיקומים הווירטואליים באגפים שהתבקשו */
-export async function getLocationsAndVirtualLocations(query: LocationsQuery): Promise<WingLocationDto[]> {
+/**
+ * כל המיקומים והמיקומים הווירטואליים של הפנימיות. רשימת האגפים נשלחת ריקה (ספק 01 §6.2):
+ * הפרוצדורה כוללת מיקום כשהפנימייה שלו או האגף שלו ברשימה, ולכן הפנימייה לבדה מחזירה את כל מיקומיה,
+ * והצמצום לאגפים שנבחרו נעשה מקומית. שליחת האגף הווירטואלי 99999 הייתה מחזירה מיקומים של כל הפנימיות
+ */
+export async function getLocationsAndVirtualLocations(instituteIds: number[]): Promise<WingLocationDto[]> {
   const request: GetLocationsAndVirtualLocationsRequest = {
     clientIds: [AVIV_CLIENT_ID],
-    instituteIds: query.instituteIds,
-    wingIds: query.wingIds,
+    instituteIds,
+    wingIds: [],
   };
   const locations = await serviceClient.post<GetLocationsAndVirtualLocationsResponse>(
     SERVICE_ENDPOINTS.locations.getLocationsAndVirtualLocations,
     request,
   );
-  locationsCache.set(query, locations);
+  locationsCache.set(instituteIds, locations);
   return locations;
 }
 
-/** המיקומים שכבר נטענו לשאילתה הזו, או null אם עוד לא נטענו */
-export function getCachedLocations(query: LocationsQuery): WingLocationDto[] | null {
-  return locationsCache.get(query);
+/** המיקומים שכבר נטענו לפנימיות האלה, או null אם עוד לא נטענו */
+export function getCachedLocations(instituteIds: number[]): WingLocationDto[] | null {
+  return locationsCache.get(instituteIds);
 }
