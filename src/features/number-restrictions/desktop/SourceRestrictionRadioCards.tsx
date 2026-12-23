@@ -7,7 +7,12 @@ import { ENTER_KEY } from "@/utils/dom";
 import { RESTRICTION_PICKER_HEADING_ID } from "../form/numberRecordFormLogic";
 import type { SourceRestrictionOptionsListProps } from "../form/source-restriction/SourceRestrictionPicker";
 import { formatExistingPermitsSummary } from "../form/source-restriction/sourceRestrictionPickerLogic";
-import { buildRestrictionReasonText, buildScopeLabel } from "../numberRestrictionsLogic";
+import {
+  buildRestrictionReasonText,
+  buildScopeLabel,
+  buildSourceRestrictionTypeLabel,
+  buildSourceRestrictionWindowText,
+} from "../numberRestrictionsLogic";
 import { NUMBER_RESTRICTIONS_TEXTS } from "../numberRestrictionsTexts";
 
 
@@ -111,7 +116,8 @@ export default function SourceRestrictionRadioCards({
   );
 }
 
-// כרטיס: ההיקף ככותרת, ומתחתיו התאריכים והסיבה, וההיתרים הקיימים לחניך כשיש (ספק 04 form §3.2.1)
+// כרטיס: ההיקף ככותרת, ומתחתיו סוג ההגבלה, התאריכים והפירוט, חלון ההיתר שבתוכה כשהוגדר,
+// וההיתרים הקיימים לחניך כשיש (ספק 04 form §3.2.1)
 function toRestrictionCardOption(restriction: SourceRestrictionSummaryDto): IpsRadioGroupOption {
   return {
     value: restriction.idntAvivRestrictionNumber,
@@ -122,16 +128,19 @@ function toRestrictionCardOption(restriction: SourceRestrictionSummaryDto): IpsR
 
 function RestrictionCardDetails({ restriction }: { restriction: SourceRestrictionSummaryDto }) {
   const hasExistingPermits = restriction.existingTraineePermits.length > 0;
-  // E-8: ההיתרים הקיימים מחזיקים מזהי מכשירים; השמות מרשימת מכשירי הפנימייה
+  // E-8: חלון ההיתר וההיתרים הקיימים מחזיקים מזהי מכשירים; השמות מרשימת מכשירי הפנימייה
   const deviceNameOf = useDeviceNameResolver();
+  const permitWindowText = buildSourceRestrictionWindowText(restriction, deviceNameOf);
 
   return (
     <>
-      <span className="block">
+      <span className="block text-text-primary">{buildSourceRestrictionTypeLabel(restriction)}</span>
+      <span className="mt-1 block">
         <span dir="ltr">{formatDateRange(restriction.dateStart, restriction.dateEnd)}</span>
         {NUMBER_RESTRICTIONS_TEXTS.values.partsSeparator}
         {buildRestrictionReasonText(restriction)}
       </span>
+      {permitWindowText !== null && <span className="mt-1 block">{permitWindowText}</span>}
       {/* מידע בלבד - לא מונע היתר נוסף (OQ-12) */}
       {hasExistingPermits && (
         <span className="mt-1 block text-text-primary">

@@ -15,7 +15,7 @@ interface ConditionAccordionProps {
   children: ReactNode;
 }
 
-/** תנאי בטופס (שעות או מכשירים מותרים): שורה עם תקציר, שנפתחת לשדות עצמם (ספק 00 §3.10) */
+/** שדה בחלון ההיתר (ימים, שעות או מכשירים): שורה עם תקציר, שנפתחת לשדות עצמם (ספק 00 §3.10) */
 export default function ConditionAccordion({ title, summary, isOpen, onToggle, error, children }: ConditionAccordionProps) {
   const contentId = useId();
 

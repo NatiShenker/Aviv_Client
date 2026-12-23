@@ -1,10 +1,9 @@
 import type { DeviceNameResolver } from "@/features/records/deviceNames";
 import {
+  PERMIT_WINDOW_FIELDS,
   buildDurationTypeLabel,
+  buildPermitWindowValue,
   buildPermittedDeviceNames,
-  buildPermittedDevicesValue,
-  buildPermittedHoursValue,
-  hasPermittedHours,
 } from "@/features/records/form/call-conditions/callConditionsLogic";
 import {
   buildDecisionDetailItems,
@@ -50,6 +49,14 @@ export function traineeRestrictionCardDomId(recordId: number): string {
   return `${CARD_DOM_ID_PREFIX}${recordId}`;
 }
 
+/** חלון ההיתר שבתוך ההגבלה כשורה אחת: ימים ומכשירים, למשל "שישי · טלפון משרד"; בלי היתר - "לא הוגדר" */
+function buildTraineeRestrictionPermitWindow(
+  record: TraineeRestrictionRecordDto,
+  deviceNameOf: DeviceNameResolver,
+): string {
+  return buildPermitWindowValue(record, RULE_KIND, PERMIT_WINDOW_FIELDS.traineeRestriction, deviceNameOf);
+}
+
 /**
  * הפרטים בכרטיס פתוח, לפי הסדר בספק 03 history §3.2 (בכל שורה - הפרט הימני ראשון).
  * הסוג והתאריכים כבר מופיעים בתקציר הכרטיס, ולכן לא חוזרים כאן. שמות המכשירים - מרשימת מכשירי הפנימייה (E-8)
@@ -60,12 +67,11 @@ export function buildTraineeRestrictionDetails(
 ): DetailItem[] {
   return [
     {
-      key: "hours",
-      label: TEXTS.details.hours,
-      value: buildPermittedHoursValue(record, RULE_KIND),
-      isLtr: hasPermittedHours(record),
+      key: "permitWindow",
+      label: TEXTS.details.permitWindow,
+      value: buildTraineeRestrictionPermitWindow(record, deviceNameOf),
+      isFullWidth: true,
     },
-    { key: "devices", label: TEXTS.details.devices, value: buildPermittedDevicesValue(record, RULE_KIND, deviceNameOf) },
     ...buildDecisionDetailItems(record),
   ];
 }
@@ -80,8 +86,8 @@ function buildTraineeRestrictionSearchParts(
   return [
     ...decisionSearchParts(record),
     buildTraineeRestrictionTypeLabel(record),
-    buildPermittedHoursValue(record, RULE_KIND),
-    buildPermittedDevicesValue(record, RULE_KIND, deviceNameOf),
+    // שורת החלון כוללת את שמות הימים; שמות המכשירים נוספים בנפרד, כי השורה מציגה רק את מספרם כשיש כמה
+    buildTraineeRestrictionPermitWindow(record, deviceNameOf),
     ...buildPermittedDeviceNames(record, deviceNameOf),
     buildTraineeRestrictionDateRange(record),
     record.dateStart,

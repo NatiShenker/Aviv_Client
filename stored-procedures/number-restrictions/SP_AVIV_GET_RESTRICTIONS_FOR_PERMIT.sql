@@ -12,8 +12,10 @@ GO
 -- Create date:   07-11-26
 -- Description:   איתור ההגבלות שחלות על חניך עבור מספרי טלפון, לבחירת ההגבלה שעליה ייווצר היתר (G-3b).
 --                מוחזרות רק הגבלות פעילות שלא הסתיימו (B-3): כלליות לכל הפנימיות, כלליות המצומצמות
---                לפנימיית החניך, ושל החניך עצמו (A-5). ארבע תוצאות (02-architecture.md §3):
---                1 הגבלות, 2 הפנימיות שלהן, 3 היתרי החניך הקיימים עליהן (לא הסתיימו), 4 מכשירי ההיתרים.
+--                לפנימיית החניך, ושל החניך עצמו (A-5). חמש תוצאות (02-architecture.md §3):
+--                1 הגבלות, עם התנאים של כל הגבלה – המשך שלה וחלון ההיתר שבתוכה (W-9), 2 הפנימיות שלהן,
+--                3 היתרי החניך הקיימים עליהן (לא הסתיימו), 4 מכשירים, 5 ימים. המכשירים והימים הם של השורות הצמודות
+--                של ההגבלות ושל ההיתרים הקיימים – כולן באותה טבלה, ולכן מפתח אחד, ConditionsRowId.
 -- =============================================
 CREATE OR ALTER PROCEDURE [dbo].[SP_AVIV_GET_RESTRICTIONS_FOR_PERMIT]
     @IDNT_TRAINEE       INT,
@@ -26,7 +28,7 @@ BEGIN
     -- ===========================================
     -- מחיקת טבלאות זמניות
     -- ===========================================
-    DROP TABLE IF EXISTS #Numbers, #Restrictions, #ExistingPermits;
+    DROP TABLE IF EXISTS #Numbers, #Restrictions, #ExistingPermits, #ConditionsRows;
 
     -- ===========================================
     -- משתנים
@@ -52,12 +54,14 @@ BEGIN
     -- ===========================================
     CREATE TABLE #Restrictions (
         RestrictionNumberId        INT PRIMARY KEY,
-        TraineeRestrictionNumberId INT NULL
+        TraineeRestrictionNumberId INT NULL,
+        InlineConditionsId         INT NULL
     );
 
-    INSERT INTO #Restrictions (RestrictionNumberId, TraineeRestrictionNumberId)
+    INSERT INTO #Restrictions (RestrictionNumberId, TraineeRestrictionNumberId, InlineConditionsId)
     SELECT  RESTRICTION.IDNT_AVIV_RESTRICTION_NUMBER,
-            TRAINEE_RESTRICTION.IDNT_AVIV_TRAINEE_RESTRICTION_NUMBER
+            TRAINEE_RESTRICTION.IDNT_AVIV_TRAINEE_RESTRICTION_NUMBER,
+            INLINE_CONDITIONS.IDNT_AVIV_PERMITS_FOR_RESTRICTION
     FROM    #Numbers AS NUMBERS
     JOIN    dbo.AVIV_LIST_PHONE_NUMBER AS PHONE_NUMBER (NOLOCK)
             ON PHONE_NUMBER.TEXT_PHONE_NUMBER = NUMBERS.PhoneNumber
@@ -67,6 +71,13 @@ BEGIN
             ON  TRAINEE_RESTRICTION.IDNT_AVIV_RESTRICTION_NUMBER = RESTRICTION.IDNT_AVIV_RESTRICTION_NUMBER
             AND TRAINEE_RESTRICTION.IDNT_TRAINEE = @IDNT_TRAINEE
             AND TRAINEE_RESTRICTION.LOGI_ACTIVE = 1
+    -- W-9: חלון ההיתר של ההגבלה – השורה הצמודה של החניך עליה (דגל 1). קיימת רק להגבלת חניך שהוגדר בה חלון
+    LEFT JOIN dbo.AVIV_PERMITS_FOR_RESTRICTION AS INLINE_CONDITIONS (NOLOCK)
+            ON  INLINE_CONDITIONS.IDNT_AVIV_RESTRICTION_TABLE = RESTRICTION.IDNT_AVIV_RESTRICTION_NUMBER
+            AND INLINE_CONDITIONS.CODE_RESTRICTION_TYPE = @RestrictionTypeNumber
+            AND INLINE_CONDITIONS.IDNT_TRAINEE = @IDNT_TRAINEE
+            AND INLINE_CONDITIONS.LOGI_RESTRICTION_INLINE_PERMIT = 1
+            AND INLINE_CONDITIONS.LOGI_ACTIVE = 1
     WHERE   RESTRICTION.LOGI_ACTIVE = 1
       AND   CAST(RESTRICTION.DATE_RESTRICTION_END AS DATE) >= @Today
       AND   (
@@ -117,8 +128,24 @@ BEGIN
       AND   CAST(PERMIT.DATE_PERMIT_END AS DATE) >= @Today;
 
     -- ===========================================
+    -- השורות שהמכשירים והימים תלויים בהן
+    -- ===========================================
+    -- השורות הצמודות של ההגבלות (דגל 1) וההיתרים הקיימים (דגל 0) הן שורות שונות באותה טבלה
+    CREATE TABLE #ConditionsRows (ConditionsRowId INT PRIMARY KEY);
+
+    INSERT INTO #ConditionsRows (ConditionsRowId)
+    SELECT  InlineConditionsId
+    FROM    #Restrictions
+    WHERE   InlineConditionsId IS NOT NULL
+    UNION
+    SELECT  PermitId
+    FROM    #ExistingPermits;
+
+    -- ===========================================
     -- תוצאה 1: ההגבלות (SourceRestrictionRow)
     -- ===========================================
+    -- W-9: התנאים של ההגבלה עצמה – המשך שלה (W-3; הרצפה של משך ההיתר, W-10), וחלון ההיתר שבתוכה: השעות כאן,
+    -- והמכשירים והימים בתוצאות 4 ו-5 לפי ConditionsRowId. הגבלה כללית של "חוסאם": בלי משך ובלי שורה צמודה, כלומר הגבלה מלאה
     SELECT  PHONE_NUMBER.TEXT_PHONE_NUMBER                  AS PhoneNumber,
             RESTRICTION.IDNT_AVIV_RESTRICTION_NUMBER        AS RestrictionNumberId,
             KEYS.TraineeRestrictionNumberId                 AS TraineeRestrictionNumberId,
@@ -126,12 +153,18 @@ BEGIN
             RESTRICTION.CODE_RESTRICTION_SCOPE              AS CodeRestrictionScope,
             RESTRICTION.DATE_RESTRICTION_START              AS DateStart,
             RESTRICTION.DATE_RESTRICTION_END                AS DateEnd,
-            RESTRICTION.TEXT_RESTRICTION_REASON             AS TextReason
+            RESTRICTION.TEXT_RESTRICTION_REASON             AS TextReason,
+            RESTRICTION.NUMB_DURATION_LIMIT                 AS NumbDurationLimit,
+            INLINE_CONDITIONS.TIME_PERMIT_START             AS TimePermitStart,
+            INLINE_CONDITIONS.TIME_PERMIT_END               AS TimePermitEnd,
+            KEYS.InlineConditionsId                         AS ConditionsRowId
     FROM    #Restrictions AS KEYS
     JOIN    dbo.AVIV_RESTRICTION_NUMBER AS RESTRICTION (NOLOCK)
             ON RESTRICTION.IDNT_AVIV_RESTRICTION_NUMBER = KEYS.RestrictionNumberId
     JOIN    dbo.AVIV_LIST_PHONE_NUMBER AS PHONE_NUMBER (NOLOCK)
             ON PHONE_NUMBER.IDNT_AVIV_LIST_PHONE_NUMBER = RESTRICTION.IDNT_AVIV_LIST_PHONE_NUMBER
+    LEFT JOIN dbo.AVIV_PERMITS_FOR_RESTRICTION AS INLINE_CONDITIONS (NOLOCK)
+            ON INLINE_CONDITIONS.IDNT_AVIV_PERMITS_FOR_RESTRICTION = KEYS.InlineConditionsId
     ORDER BY PHONE_NUMBER.TEXT_PHONE_NUMBER,
              RESTRICTION.CODE_RESTRICTION_SCOPE,
              RESTRICTION.DATE_RESTRICTION_START;
@@ -168,15 +201,26 @@ BEGIN
     ORDER BY PERMIT.DATE_PERMIT_START;
 
     -- ===========================================
-    -- תוצאה 4: מכשירי ההיתרים הקיימים (DeviceRow)
+    -- תוצאה 4: מכשירים – של חלונות ההיתר של ההגבלות ושל ההיתרים הקיימים (DeviceRow)
     -- ===========================================
     -- E-8 (מתקן את I-15): מזהי מכשירים בלבד. שם המכשיר נבנה רק ב-SP_AVIV_GET_DEVICES, והקליינט מאתר אותו ברשימת המכשירים שבידו;
     -- מכשיר שהוסר (LOGI_ACTIVE = 0) אינו ברשימה ומוצג בקליינט בטקסט נפילה.
     SELECT  PERMIT_DEVICE.IDNT_AVIV_PERMITS_FOR_RESTRICTION AS ConditionsRowId,
             PERMIT_DEVICE.IDNT_DEVICE                       AS DeviceId
-    FROM    #ExistingPermits AS KEYS
+    FROM    #ConditionsRows AS KEYS
     JOIN    dbo.AVIV_PERMITS_DEVICE AS PERMIT_DEVICE (NOLOCK)
-            ON PERMIT_DEVICE.IDNT_AVIV_PERMITS_FOR_RESTRICTION = KEYS.PermitId
+            ON PERMIT_DEVICE.IDNT_AVIV_PERMITS_FOR_RESTRICTION = KEYS.ConditionsRowId
     WHERE   PERMIT_DEVICE.LOGI_ACTIVE = 1;
+
+    -- ===========================================
+    -- תוצאה 5: ימים – של חלונות ההיתר של ההגבלות ושל ההיתרים הקיימים (DayRow)
+    -- ===========================================
+    -- W-2, W-8: ימי השבוע, 1 = ראשון עד 7 = שבת, כמו שהם נשמרו; אותו מפתח כמו המכשירים
+    SELECT  PERMIT_DAY.IDNT_AVIV_PERMITS_FOR_RESTRICTION    AS ConditionsRowId,
+            PERMIT_DAY.NUMB_DAY_OF_WEEK                     AS NumbDayOfWeek
+    FROM    #ConditionsRows AS KEYS
+    JOIN    dbo.AVIV_PERMITS_DAY AS PERMIT_DAY (NOLOCK)
+            ON PERMIT_DAY.IDNT_AVIV_PERMITS_FOR_RESTRICTION = KEYS.ConditionsRowId
+    WHERE   PERMIT_DAY.LOGI_ACTIVE = 1;
 END
 GO

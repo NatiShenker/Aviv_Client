@@ -48,21 +48,23 @@ DetailGrid, two columns, in this order (right column first). The type and dates 
 
 | Row | Right | Left |
 |---|---|---|
-| 1 | `"שעות מותרות"` (Permitted hours) – hours value ([overview §3.2](03_trainee_restriction_overview.md)); LTR when hours are set | `"מכשירים מותרים"` (Permitted devices) – devices value |
+| 1 | `"היתר"` (Permit) – the permit window as one line ([overview §3.3](03_trainee_restriction_overview.md)), full width: e.g. `"שישי · טלפון משרד"`, or `"לא הוגדר"` **(proposed)** when the restriction has no window | |
 | 2 | `"גורם מאשר"` (Approver) – name or `"לא צוין"` | |
 | 3 | `"פירוט"` (Details) – full width, **only when not empty** | |
+
+One `"היתר"` row replaces the two rows "שעות מותרות" / "מכשירים מותרים" (decided 2026-12-15): the window is one thing, and its parts apply together.
 
 There is no `"סיבה"` row: the server does not return the reason while it is not stored ([pending-decisions](../../pending-decisions.md), 2026-11-09). It comes back when the column exists.
 
 Below the grid: outline button `"עריכה"` (Edit) with edit icon – or, on an ended record, `"יצירת הגבלה דומה"` (decided 2026-10-21) with a copy icon (an ended record cannot be edited, [00 §3.22](../00_foundations.md)).
 
-Note: like the form summary ([form.md §4.5](03_trainee_restriction_form.md#45-hours-and-devices-accordions)), the card shows one device by its label and more as `"{n} מכשירים"` – an institute can have many devices (decided 2026-10-18).
+Note: like the form summary ([form.md §4.5](03_trainee_restriction_form.md#45-days-and-devices-accordions)), the line shows one device by its label and more as `"{n} מכשירים"` – an institute can have many devices (decided 2026-10-18). The days are always listed by name.
 
 ---
 
 ## 4. Behavior & states
 
-- **Search** matches the trimmed query (substring) against a text built from: details, approver, type label, hours value, devices value and every device label (so a device is found even when the card shows only the count), date range (`DD/MM/YY-DD/MM/YY`), start date and end date (`YYYY-MM-DD`). Non-breaking spaces in the type label count as spaces, so `"עד 10 דק׳"` matches.
+- **Search** matches the trimmed query (substring) against a text built from: details, approver, type label, the permit window line (so every day name) and every device label (so a device is found even when the line shows only the count), date range (`DD/MM/YY-DD/MM/YY`), start date and end date (`YYYY-MM-DD`). Non-breaking spaces in the type label count as spaces, so `"עד 10 דק׳"` matches.
 - **Empty list** and **no search match** both show `"לא נמצאו הגבלות"`.
 - **Sort sheet rows** (field + direction, [00 §3.25](../00_foundations.md)): `"תאריך התחלה: מהחדש לישן"` (default), `"תאריך התחלה: מהישן לחדש"`, `"תאריך סיום: מהחדש לישן"`, `"תאריך סיום: מהישן לחדש"` **(proposed)**, `"סטטוס: פעילות תחילה"`, `"סטטוס: שהסתיימו תחילה"` (in the record's gender, decided 2026-10-21, [00 §4.1](../00_foundations.md)).
 - **Loading:** skeleton cards. **Failure:** `"לא ניתן לטעון את ההגבלות"` **(proposed)** + `"טעינה מחדש"` (decided 2026-10-21).
@@ -77,7 +79,7 @@ Note: like the form summary ([form.md §4.5](03_trainee_restriction_form.md#45-h
 | Every time the screen opens (no client cache – the history is always fresh); returning from the form | `POST TraineeRestrictions/GetTraineeRestrictions` (`TraineeRestrictionsController`, 2026-11-09) | Request: `GetTraineeRestrictionsRequest` (`idntTraineeList: [traineeId]`)<br>Response: `GetTraineeRestrictionsResponse` (`records: TraineeRestrictionRecordDto[]`) – the active versions only, active and ended, no paging |
 
 - Search and sort run on the client over the loaded `records` list.
-- Display values come from `TraineeRestrictionRecordDto`: `textReason` (details), `approver.fullName`, `idntDeviceList` (device ids only, 2026-11-10 – the names come from the institute's cached devices list, `Devices/GetInstituteDevices`; a removed device shows the fallback text of `features/records/deviceNames.ts`), `timePermitStart` / `timePermitEnd`, `numbDurationLimit`, `dateStart` / `dateEnd`, and the status from `isEnded` (computed by the server, day level).
+- Display values come from `TraineeRestrictionRecordDto`: `textReason` (details), `approver.fullName`, `idntDeviceList` (device ids only, 2026-11-10 – the names come from the institute's cached devices list, `Devices/GetInstituteDevices`; a removed device shows the fallback text of `features/records/deviceNames.ts`), `numbDayOfWeekList` (day numbers – the names are constants in the client), `numbDurationLimit`, `dateStart` / `dateEnd`, and the status from `isEnded` (computed by the server, day level).
 
 ---
 

@@ -30,8 +30,15 @@ public class TraineePhoneRecordDto
     /// <summary>הסתיימה לפי שעון השרת, ברמת יום (I-19). הקליינט גוזר ממנה את התווית, את כפתור הכרטיס, את המיון ואת חסימת העריכה.</summary>
     public bool IsEnded { get; set; }
 
-    // תנאי ההיתר או תנאי ההגבלה (D-2); null = מלא / כל היממה
+    /// <summary>משך שיחה מרבי בדקות. null = הגבלה מלאה / היתר מלא. של הגבלה – משורת האב (W-3); של היתר – משורת ההיתר.</summary>
     public int? NumbDurationLimit { get; set; }
+
+    // חלון ההיתר (D-2, W-1): בהגבלה – החלון שבו היא לא חלה, משורת ההיתר הצמודה; בהיתר – התנאים שבהם הוא חל.
+    // שדה ריק אינו מצמצם את החלון.
+
+    /// <summary>W-2: ימי השבוע של החלון, 1 = ראשון עד 7 = שבת, בסדר השבוע.</summary>
+    public List<int> NumbDayOfWeekList { get; set; } = [];
+
     public string? TimePermitStart { get; set; }
     public string? TimePermitEnd { get; set; }
 
@@ -55,6 +62,8 @@ public class TraineePhoneRecordDto
 /// <summary>
 /// תקציר הגבלת המקור: בתוצאות ה-lookup (כרטיס לבחירה) ובתוך רשומת היתר בהיסטוריה.
 /// CodeRestrictionScope הוא DECODE AVIV_RESTRICTION_SCOPE כפי שהוא (1 כללית, 2 חניך; D-10). ארצי/פנימייתי נגזר בקליינט מ-Institutes (A-5, C-9).
+/// W-9: התקציר נושא גם את התנאים של ההגבלה עצמה – המשך שלה וחלון ההיתר שבתוכה – כדי שמי שכותב היתר יראה את סוג ההגבלה;
+/// המשך הוא גם הרצפה של משך ההיתר (W-10). הגבלה כללית של "חוסאם": בלי משך ובלי חלון, כלומר הגבלה מלאה.
 /// </summary>
 public class SourceRestrictionSummaryDto
 {
@@ -71,6 +80,15 @@ public class SourceRestrictionSummaryDto
     public string DateEnd { get; set; } = "";
     public string TextReason { get; set; } = "";
 
+    /// <summary>משך ההגבלה בדקות, משורת האב (W-3). null = הגבלה מלאה.</summary>
+    public int? NumbDurationLimit { get; set; }
+
+    // חלון ההיתר שבתוך ההגבלה, משורת ההיתר הצמודה של החניך (W-9); ריק כשלא הוגדר חלון
+    public List<int> NumbDayOfWeekList { get; set; } = [];
+    public string? TimePermitStart { get; set; }
+    public string? TimePermitEnd { get; set; }
+    public List<int> IdntDeviceList { get; set; } = [];
+
     /// <summary>היתרי החניך שכבר קיימים על ההגבלה ולא הסתיימו. ממולא ב-lookup בלבד; בהיסטוריה ריק (§8).</summary>
     public List<ExistingPermitDto> ExistingTraineePermits { get; set; } = [];
 }
@@ -82,6 +100,10 @@ public class ExistingPermitDto
     public string DateStart { get; set; } = "";
     public string DateEnd { get; set; } = "";
     public int? NumbDurationLimit { get; set; }
+
+    /// <summary>W-2: ימי השבוע של ההיתר, 1 = ראשון עד 7 = שבת, בסדר השבוע.</summary>
+    public List<int> NumbDayOfWeekList { get; set; } = [];
+
     public string? TimePermitStart { get; set; }
     public string? TimePermitEnd { get; set; }
 

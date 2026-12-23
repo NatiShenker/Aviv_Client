@@ -8,7 +8,7 @@ namespace Aviv_Service.Services.PhoneExceptions;
 /// האימות המבני של כל בקשה, לפני כל פנייה ל-DB (§6, A-12), מורכב מכללי RequestRules המשותפים (T-12 של 03) עם שמות השדות
 /// של PhoneExceptionsRequestFields (I-21). הכלל הראשון שנכשל בשדה הופך ל-ApiException(400, שם השדה).
 /// D-18: אין אילוצי CHECK ב-DB, ולכן סדר התאריכים, טווח המשך, זוג השעות ופורמט המספר נבדקים כאן בלבד.
-/// I-4: כל שיטה מחזירה עותק מנורמל של הבקשה (record עם with) – מספרים מנורמלים וללא כפילויות, מזהים ללא כפילויות –
+/// I-4: כל שיטה מחזירה עותק מנורמל של הבקשה (record עם with) – מספרים מנורמלים וללא כפילויות, מזהים וימים ללא כפילויות –
 /// והעותק הזה הוא שממשיך ל-repository.
 /// </summary>
 public static class PhoneExceptionsRequestValidator
@@ -34,20 +34,20 @@ public static class PhoneExceptionsRequestValidator
         int[] traineeIds = RequestRules.RequireIdList(request.IdntTraineeList, PhoneExceptionsRequestFields.IdntTraineeList);
         string[] phoneNumbers = NormalizePhoneNumbers(request.PhoneNumberList, PhoneExceptionsRequestFields.PhoneNumberList);
         RequestRules.RequireDateRange(request.DateRestrictionStart, request.DateRestrictionEnd, PhoneExceptionsRequestFields.DateRestrictionStart, PhoneExceptionsRequestFields.DateRestrictionEnd);
-        int[] deviceIds = ValidateConditions(request.NumbDurationLimit, request.TimePermitStart, request.TimePermitEnd, request.IdntDeviceList);
+        (int[] dayNumbers, int[] deviceIds) = ValidateConditions(request.NumbDurationLimit, request.NumbDayOfWeekList, request.TimePermitStart, request.TimePermitEnd, request.IdntDeviceList);
         ValidateRestrictionApproval(request.TextRestrictionReason, request.CodeRestrictionReason, request.IdntUserApproval, request.TextFile);
 
-        return request with { IdntTraineeList = traineeIds, PhoneNumberList = phoneNumbers, IdntDeviceList = deviceIds };
+        return request with { IdntTraineeList = traineeIds, PhoneNumberList = phoneNumbers, NumbDayOfWeekList = dayNumbers, IdntDeviceList = deviceIds };
     }
 
     public static UpdateTraineeRestrictionNumberRequestDto ValidateUpdateRestriction(UpdateTraineeRestrictionNumberRequestDto request)
     {
         RequestRules.RequirePositive(request.IdntPrevious, PhoneExceptionsRequestFields.IdntPrevious);
         RequestRules.RequireDateRange(request.DateRestrictionStart, request.DateRestrictionEnd, PhoneExceptionsRequestFields.DateRestrictionStart, PhoneExceptionsRequestFields.DateRestrictionEnd);
-        int[] deviceIds = ValidateConditions(request.NumbDurationLimit, request.TimePermitStart, request.TimePermitEnd, request.IdntDeviceList);
+        (int[] dayNumbers, int[] deviceIds) = ValidateConditions(request.NumbDurationLimit, request.NumbDayOfWeekList, request.TimePermitStart, request.TimePermitEnd, request.IdntDeviceList);
         ValidateRestrictionApproval(request.TextRestrictionReason, request.CodeRestrictionReason, request.IdntUserApproval, request.TextFile);
 
-        return request with { IdntDeviceList = deviceIds };
+        return request with { NumbDayOfWeekList = dayNumbers, IdntDeviceList = deviceIds };
     }
 
     public static CreateTraineePermitRequestDto ValidateCreatePermit(CreateTraineePermitRequestDto request)
@@ -56,20 +56,20 @@ public static class PhoneExceptionsRequestValidator
         RequestRules.RequirePositiveWhenPresent(request.IdntInstitution, PhoneExceptionsRequestFields.IdntInstitution);
         RequestRules.RequirePositive(request.IdntAvivRestrictionNumber, PhoneExceptionsRequestFields.IdntAvivRestrictionNumber);
         RequestRules.RequireDateRange(request.DatePermitStart, request.DatePermitEnd, PhoneExceptionsRequestFields.DatePermitStart, PhoneExceptionsRequestFields.DatePermitEnd);
-        int[] deviceIds = ValidateConditions(request.NumbDurationLimit, request.TimePermitStart, request.TimePermitEnd, request.IdntDeviceList);
+        (int[] dayNumbers, int[] deviceIds) = ValidateConditions(request.NumbDurationLimit, request.NumbDayOfWeekList, request.TimePermitStart, request.TimePermitEnd, request.IdntDeviceList);
         ValidatePermitApproval(request.TextPermitReason, request.CodePermitReason, request.IdntUserApproval, request.TextFile);
 
-        return request with { IdntTraineeList = traineeIds, IdntDeviceList = deviceIds };
+        return request with { IdntTraineeList = traineeIds, NumbDayOfWeekList = dayNumbers, IdntDeviceList = deviceIds };
     }
 
     public static UpdateTraineePermitRequestDto ValidateUpdatePermit(UpdateTraineePermitRequestDto request)
     {
         RequestRules.RequirePositive(request.IdntPrevious, PhoneExceptionsRequestFields.IdntPrevious);
         RequestRules.RequireDateRange(request.DatePermitStart, request.DatePermitEnd, PhoneExceptionsRequestFields.DatePermitStart, PhoneExceptionsRequestFields.DatePermitEnd);
-        int[] deviceIds = ValidateConditions(request.NumbDurationLimit, request.TimePermitStart, request.TimePermitEnd, request.IdntDeviceList);
+        (int[] dayNumbers, int[] deviceIds) = ValidateConditions(request.NumbDurationLimit, request.NumbDayOfWeekList, request.TimePermitStart, request.TimePermitEnd, request.IdntDeviceList);
         ValidatePermitApproval(request.TextPermitReason, request.CodePermitReason, request.IdntUserApproval, request.TextFile);
 
-        return request with { IdntDeviceList = deviceIds };
+        return request with { NumbDayOfWeekList = dayNumbers, IdntDeviceList = deviceIds };
     }
 
     // ===========================================
@@ -113,13 +113,19 @@ public static class PhoneExceptionsRequestValidator
     // תנאי ההיתר או ההגבלה, והאישור
     // ===========================================
 
-    /// <summary>משך ריק או 1–120; שעות שתיהן או אף אחת; מכשירים חיוביים ללא כפילויות (ריק = כל המכשירים).</summary>
-    private static int[] ValidateConditions(int? durationMinutes, string? timePermitStart, string? timePermitEnd, int[]? deviceIds)
+    /// <summary>
+    /// משך ריק או 1–120; ימים בין 1 ל-7 ללא כפילויות (ריק = כל הימים, W-7); שעות שתיהן או אף אחת;
+    /// מכשירים חיוביים ללא כפילויות (ריק = כל המכשירים). מוחזרות שתי הרשימות המנורמלות (I-4).
+    /// W-10: המשך של היתר מול משך ההגבלה שלו נבדק בפרוצדורה – רק היא רואה את ההגבלה.
+    /// </summary>
+    private static (int[] DayNumbers, int[] DeviceIds) ValidateConditions(int? durationMinutes, int[]? dayNumbers, string? timePermitStart, string? timePermitEnd, int[]? deviceIds)
     {
         RequestRules.RequireDurationRange(durationMinutes, PhoneExceptionsRequestFields.NumbDurationLimit);
+        int[] distinctDayNumbers = RequestRules.DistinctDaysOfWeek(dayNumbers, PhoneExceptionsRequestFields.NumbDayOfWeekList);
         RequestRules.ValidateTimeWindow(timePermitStart, timePermitEnd, PhoneExceptionsRequestFields.TimePermitStart, PhoneExceptionsRequestFields.TimePermitEnd);
+        int[] distinctDeviceIds = RequestRules.DistinctPositiveIds(deviceIds, PhoneExceptionsRequestFields.IdntDeviceList);
 
-        return RequestRules.DistinctPositiveIds(deviceIds, PhoneExceptionsRequestFields.IdntDeviceList);
+        return (distinctDayNumbers, distinctDeviceIds);
     }
 
     /// <summary>הגבלה: פירוט חובה עד אורך העמודה (I-14), קוד סיבה חובה (I-23), מאשר, ונתיב קובץ חובה (D-13).</summary>

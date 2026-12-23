@@ -71,8 +71,10 @@ White card, card radius, outline 1px `action` when it is the selected restrictio
 | Part | Content |
 |---|---|
 | Line 1 | (padding 16) Scope label (16/20, weight 500): `"הגבלה ארצית"` / `"הגבלת פנימייה – {institute}"` (several institutes joined with `", "`) / `"הגבלה לחניך"` |
-| Line 2 | (14/18 gray, 4px below) date range (LTR) + `" · "` + the restriction's details (`textReason`), or `"ללא פירוט"` **(proposed, 2026-11-09; was the reason, which the server does not return)** |
-| Line 3 | Only when this trainee has existing permits on it (14/18 navy, 4px below): `"היתרים קיימים לחניך: {summary}"`, several joined with `"; "`. Summary format: [overview §3](04_number_restriction_overview.md#3-derived-display-values), e.g. `"16:00-19:00 · עד 15 דק׳"` |
+| Line 2 | (14/18 navy, 4px below) **the restriction's type** (required, decided 2026-12-15): `"הגבלה מלאה"` or `"הגבלת משך שיחה - עד X דק׳"` ([overview §3](04_number_restriction_overview.md#3-derived-display-values)). Always shown – a general restriction is always `"הגבלה מלאה"` – because a permit with a duration on a duration restriction must be longer than it (§4.9) |
+| Line 3 | (14/18 gray, 4px below) date range (LTR) + `" · "` + the restriction's details (`textReason`), or `"ללא פירוט"` **(proposed, 2026-11-09; was the reason, which the server does not return)** |
+| Line 4 | Only when the restriction has a permit window of its own (14/18 gray, 4px below): `"היתר בתוך ההגבלה: {permit window line}"`, e.g. `"היתר בתוך ההגבלה: שישי · טלפון משרד"` |
+| Line 5 | Only when this trainee has existing permits on it (14/18 navy, 4px below): `"היתרים קיימים לחניך: {summary}"`, several joined with `"; "`. Summary format: [overview §3](04_number_restriction_overview.md#3-derived-display-values), e.g. `"16:00-19:00 · עד 15 דק׳"` |
 | Choose row | Only while choosing (§4.4): a 0.5px line, then a 44px+ row with the text button `"בחירה"` + chevron (pointing left) at the end. Accessible name `"בחירה: {scope label}, {range}"`. On the currently selected restriction (after `"החלפה"`) the row shows `"נבחרה"` + check icon instead, not tappable |
 
 ### 3.3 Edit mode – locked number card (instead of block 0)
@@ -80,24 +82,38 @@ White card, card radius, outline 1px `action` when it is the selected restrictio
 White card, card radius, padding 16, thin outline, 24px below the header:
 
 - RecordIcon (open lock, red); next to it the phone number (16/20, LTR) and below it the full type label (14/18 gray): `"היתר למספר"` or `"הגבלה למספר"`.
-- **Permits only:** a 0.5px line, then `"חל על הגבלה"` (Applies to restriction, 14/18 gray; decided 2026-10-21) and the restriction lines (scope label, then range · details) as in §3.2.1 lines 1–2.
+- **Permits only:** a 0.5px line, then `"חל על הגבלה"` (Applies to restriction, 14/18 gray; decided 2026-10-21) and the restriction lines (scope label, type, range · details, and its permit window when it has one) as in §3.2.1 lines 1–4.
 
 ### 3.4 Block 1 – `"פרטי ההיתר"` (Permit details) / `"פרטי ההגבלה"` (Restriction details)
 
 What, then when – the same order in every action form (decided 2026-10-18):
 
 1. **LimitTypeSelector** – permit config (`"סוג ההיתר"`: `"היתר מלא"` / `"היתר עם הגבלת משך"`) or restriction config (`"סוג ההגבלה"`: `"הגבלה מלאה"` / `"הגבלת משך שיחה"`), stacked with the descriptions from [00 §3.9](../00_foundations.md), DurationField, ErrorText – duration.
+   - **Permit on a duration restriction:** under the DurationField, the duration floor hint `"ארוך ממשך ההגבלה: X דק׳"` **(proposed)** ([00 §3.9](../00_foundations.md), §4.9).
 2. **FieldIntro** `"טווח תאריכים"` (16px below):
    - Permit: with the description `"בתוך תקופת ההגבלה"` (Within the restriction's period; decided 2026-10-21)
    - Restriction: no description line (removed 2026-10-21)
 3. **Date pair** – start (`"תאריך התחלה"`), end (`"תאריך סיום"`). Limits in §4.8.
 4. ErrorText – dates.
 
-### 3.5 Block 2 – `"שעות ומכשירים"` (Hours and devices)
+### 3.5 Block 2 – `"היתר בתוך ההגבלה"` (restriction) / `"תנאי ההיתר"` (permit)
 
-The same title for a permit and a restriction (decided 2026-10-21; before it each had its own). There is no hint line under it (removed 2026-10-21).
+The permit window ([00 §3.10](../00_foundations.md)). The title follows the record type (decided 2026-12-15; from 2026-10-21 both were "שעות ומכשירים"):
 
-1. **ConditionAccordion `"שעות מותרות"`** and **`"מכשירים מותרים"`** – identical to the trainee form ([03 form §3.3](../03-trainee-restriction/03_trainee_restriction_form.md#33-block-2--שעות-ומכשירים-hours-and-devices)), including the hours hint, the devices field with its empty text, and ErrorText – hours.
+| Record | Title | What the block defines |
+|---|---|---|
+| Restriction (both types) | `"היתר בתוך ההגבלה"` (Permit inside the restriction) | The one window in which the restriction does not apply – the same block as in the trainee form |
+| Permit | `"תנאי ההיתר"` (The permit's conditions) | The conditions in which the permit applies |
+
+There is no hint line under the title, no summary sentence and no result rows. The rows, in this order:
+
+1. **ConditionAccordion `"ימים"`** (Days) – NativeMultiSelect `"ימים"` with the seven days of the week, as in the trainee form ([03 form §3.3](../03-trainee-restriction/03_trainee_restriction_form.md)).
+2. **ConditionAccordion `"שעות"`** (Hours) – this form only:
+   - Content: time pair – start (label `"שעת התחלה"`), end (label `"שעת סיום"`), placeholder `"--:--"`, both clearable. No hint line: `"בכל יום בטווח התאריכים"` was removed on 2026-12-23, because with days chosen the hours no longer apply to every day.
+   - ErrorText – hours (at the bottom of the accordion, visible open or closed).
+3. **ConditionAccordion `"מכשירים"`** (Devices) – NativeMultiSelect `"מכשירים"`, as in the trainee form.
+
+Row summaries and empty-field texts: §4.9.
 
 ### 3.6 Block 3 – `"סיבות ואישורים"`
 
@@ -136,7 +152,7 @@ StickyActionBar, two columns: outline `"ביטול"` (one step back to the histo
 ### 4.2 Changing the action type (create)
 
 - Selecting the current type does nothing.
-- Selecting the other type **resets** to that type's defaults: number input, chips, search results and selected restriction are cleared; dates return to today / tomorrow (muted); limit type → option 1; minutes, hours and devices cleared; accordions closed; **all errors cleared**.
+- Selecting the other type **resets** to that type's defaults: number input, chips, search results and selected restriction are cleared; dates return to today / tomorrow (muted); limit type → option 1; minutes, days, hours and devices cleared; accordions closed; **all errors cleared**. (This is the action type, permit ↔ restriction. Switching the *limit* type inside a restriction keeps the block – §4.9.)
 - **Kept:** reason, details, approver, file.
 
 ### 4.3 Permit – searching a number
@@ -169,8 +185,9 @@ StickyActionBar, two columns: outline `"ביטול"` (one step back to the histo
 - **`"ביטול"` after `"החלפה"`** only collapses the list back to the current card; nothing is reset.
 - **Choosing a different card (or the first selection):**
   - Start date = the later of today and the restriction's start; end date = the restriction's end; dates are not muted.
-  - Limit type → `"היתר מלא"`; minutes cleared; hours and devices cleared; accordions closed.
-  - Errors cleared: restriction, dates, duration, hours.
+  - Limit type → `"היתר מלא"`; minutes cleared; days, hours and devices cleared; accordions closed.
+  - Errors cleared: restriction, dates, duration, days, hours, devices.
+  - The duration floor follows the chosen restriction (§4.9).
   - Reasons & decision are not touched.
   - Blocks 1–3 appear.
 
@@ -197,10 +214,20 @@ StickyActionBar, two columns: outline `"ביטול"` (one step back to the histo
 
 ### 4.9 Limit type, minutes, accordions
 
-Same behavior as the trainee form ([03 form §4.3–4.5](../03-trainee-restriction/03_trainee_restriction_form.md#43-type-selector)), with these differences for a **permit**:
+Same behavior as the trainee form ([03 form §4.3–4.5](../03-trainee-restriction/03_trainee_restriction_form.md#43-type-selector)) – in a restriction the block is identical in both limit types, and switching the limit type keeps its values and summaries. This form adds the **hours row**:
+
+| Row | Value |
+|---|---|
+| `"שעות"` | If a start **or** end time is set: `"{start}-{end}"` (LTR), with `"--:--"` for a missing side, e.g. `16:00---:--`. Otherwise `"כל היום"` when open by default, else `"לא הוגדרו"` |
+
+- **Open by default** in a restriction = at least one day is selected, **or** both hours are set, **or** at least one device is selected ([03 overview §3.2](../03-trainee-restriction/03_trainee_restriction_overview.md#32-open-by-default-rule)).
+- Changing or clearing either time clears the hours error.
+
+Differences for a **permit**:
 
 - Option labels and hints are the permit ones.
-- Accordion summaries are always "open by default": unset hours → `"כל היום"`, unset devices → `"כל המכשירים"` (never `"לא הוגדרו"`), and the empty devices field shows `"כל המכשירים"` too.
+- Accordion summaries are always "open by default": unset days → `"כל הימים"`, unset hours → `"כל היום"`, unset devices → `"כל המכשירים"` (never `"לא הוגדרו"`), and the empty days and devices fields show the same texts.
+- **Duration floor** (decided 2026-12-15, [overview §2.3](04_number_restriction_overview.md#23-permit-rules)): when the selected restriction is a duration restriction of X minutes, `"היתר מלא"` is always allowed, and `"היתר עם הגבלת משך"` accepts only a value greater than X and up to 120. The hint under the DurationField says so (§3.4), and submit checks it (§5). When the restriction is a full one there is no floor and no hint. In edit mode the floor comes from the permit's restriction as it is now.
 
 ### 4.10 Submit (`"שמירה"`)
 
@@ -221,8 +248,8 @@ Same behavior as the trainee form ([03 form §4.3–4.5](../03-trainee-restricti
 
 As in [00 §4.2](../00_foundations.md) – details from the record (the reason starts empty – the server does not return it); dates, approver and file new. Per type:
 
-- **Restriction:** type `"הגבלה למספר"`, the number as the first chip (more can be added), limit type, minutes, hours and devices from the record. Dates today / tomorrow, muted.
-- **Permit:** type `"היתר למספר"`, the number in the search field, and **the search runs immediately**. When the results arrive: if the restriction the ended permit relied on is among them, it is selected; otherwise the usual 0 / 1 / several behavior (§4.3). Whenever a restriction is selected, the permit's limit type, minutes, hours and devices are applied (instead of the reset of §4.5); the dates follow the restriction as usual. Changing the action type drops the copied terms.
+- **Restriction:** type `"הגבלה למספר"`, the number as the first chip (more can be added), limit type, minutes, days, hours and devices from the record. Dates today / tomorrow, muted.
+- **Permit:** type `"היתר למספר"`, the number in the search field, and **the search runs immediately**. When the results arrive: if the restriction the ended permit relied on is among them, it is selected; otherwise the usual 0 / 1 / several behavior (§4.3). Whenever a restriction is selected, the permit's limit type, minutes, days, hours and devices are applied (instead of the reset of §4.5); the dates follow the restriction as usual. A copied duration that is not longer than the selected duration restriction's is reported on submit, like any other (§5). Changing the action type drops the copied terms.
 
 ---
 
@@ -240,6 +267,7 @@ As in [00 §4.2](../00_foundations.md) – details from the record (the reason s
 | Dates | End ≥ start | `"תאריך הסיום לא יכול להיות לפני תאריך ההתחלה"` | Submit | Same |
 | Dates | Permit dates inside the restriction | `"תאריכי ההיתר צריכים להיות בתוך תקופת ההגבלה: {DD/MM/YY-DD/MM/YY}"` (Permit dates need to be within the restriction's period; decided 2026-10-21) | Submit | Same |
 | Duration | With option 2: whole number 1–120 | `"יש להזין מספר דקות שלם בין 1 ל-120"` | Submit | Minutes change; limit type changes; a restriction is selected |
+| Duration | Permit with option 2, on a duration restriction of X minutes: longer than X (§4.9) | `"משך ההיתר צריך להיות ארוך ממשך ההגבלה: X דק׳"` (The permit's duration needs to be longer than the restriction's) **(proposed)** | Submit | Same |
 | Hours | Both or none | `"יש לבחור שעת התחלה ושעת סיום"` | Submit (opens accordion) | Either time changes; a restriction is selected |
 | Hours | End > start | `"שעת הסיום חייבת להיות אחרי שעת ההתחלה"` | Submit (opens accordion) | Same |
 | Reason | A reason is chosen (decided 2026-10-19, [00 §4.3](../00_foundations.md)) | `"יש לבחור סיבה"` **(proposed)** | Submit | A reason is chosen |
@@ -249,6 +277,7 @@ As in [00 §4.2](../00_foundations.md) – details from the record (the reason s
 
 - Changing the action type clears all errors.
 - Only one message per slot (first failing rule, in table order).
+- Days and devices have no rules: a window that covers the whole restriction, and days that do not occur in the date range, are allowed ([03 overview §2.4](../03-trainee-restriction/03_trainee_restriction_overview.md)).
 
 ---
 
@@ -265,8 +294,9 @@ The names are the service's (`PhoneExceptionsController`, 2026-11-09). An update
 | Selected restriction | – | `idntAvivRestrictionNumber: number` (create); locked on update |
 | Dates | `dateRestrictionStart`, `dateRestrictionEnd` | `datePermitStart`, `datePermitEnd` |
 | Limit type + minutes | `numbDurationLimit: number \| null` | `numbDurationLimit: number \| null` |
-| Permitted hours | `timePermitStart: TimeString \| null`, `timePermitEnd: TimeString \| null` | `timePermitStart: TimeString \| null`, `timePermitEnd: TimeString \| null` |
-| Permitted devices | `idntDeviceList: number[]` | `idntDeviceList: number[]` |
+| Days | `numbDayOfWeekList: number[]` – 1 = Sunday … 7 = Saturday, no duplicates; `[]` when none | `numbDayOfWeekList: number[]` |
+| Hours | `timePermitStart: TimeString \| null`, `timePermitEnd: TimeString \| null` | `timePermitStart: TimeString \| null`, `timePermitEnd: TimeString \| null` |
+| Devices | `idntDeviceList: number[]` | `idntDeviceList: number[]` |
 | `"סיבה"` | `codeRestrictionReason: number` – accepted by the server, not stored yet ([pending-decisions](../../pending-decisions.md)) | `codePermitReason: number` – same |
 | `"פירוט"` | `textRestrictionReason: string` | `textPermitReason: string` |
 | `"גורם מאשר"`, `"צירוף קובץ"` | `idntUserApproval: number`, `textFile: string` (+ `textFileName`, display only) | same |
@@ -280,7 +310,8 @@ The keys are the server's field names; the text is empty, and the form shows its
 | `phoneNumberList` | Phone |
 | `idntAvivRestrictionNumber` (400) | Restriction |
 | `dateRestrictionStart`, `dateRestrictionEnd`, `datePermitStart`, `datePermitEnd` | Dates. The server returns `datePermitStart` when the permit's dates fall outside the restriction |
-| `numbDurationLimit` | Duration |
+| `numbDurationLimit` | Duration. The server returns it also when a permit's duration is not longer than its duration restriction's |
+| `numbDayOfWeekList` | Under the days accordion row (opens it) |
 | `timePermitStart`, `timePermitEnd` | Hours (opens the accordion) |
 | `idntDeviceList` | Under the devices accordion row (opens it) |
 | `codeRestrictionReason`, `codePermitReason` | Reason |
@@ -316,7 +347,7 @@ The form opens as a layer over the history in the trainee drawer ([00 §4.4](../
 A desktop deviation from §3.2.1, decided by the user on 2026-10-19. On mobile a card is never chosen by accident while scrolling, which is why it has its separate "בחירה" row; with a mouse that risk does not exist.
 
 - **Cards:** every restriction is a radio card that is clickable as a whole, and there is no "בחירה" row.
-  - The card's title is the scope label. Under it come the date range · reason line and, when there are any, the existing permits line (§3.2.1, lines 1–3).
+  - The card's title is the scope label. Under it come the restriction's type, the date range · details line, the restriction's permit window when it has one and, when there are any, the existing permits line (§3.2.1, lines 1–5).
   - The checked card has a `primary` frame.
   - The group is named by the picker title and described by its hint.
 - **States:** the states, titles, hints and the `"החלפה"` / `"ביטול"` heading buttons are those of §4.4. Choosing collapses the list to the chosen card (§4.5).

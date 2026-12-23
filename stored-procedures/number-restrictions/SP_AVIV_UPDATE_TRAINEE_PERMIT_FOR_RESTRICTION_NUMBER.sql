@@ -11,9 +11,9 @@ GO
 -- Author:        Aviv service
 -- Create date:   07-11-26
 -- Description:   עדכון "היתר למספר" של חניך – גרסה חדשה (D-1): ההיתר הקודם נתפס ומכובה (LOGI_ACTIVE = 0) יחד
---                עם מכשיריו, ונוצר היתר חדש על אותה הגבלה ולאותו חניך. ההגבלה והחניך נלקחים מההיתר הקודם
---                ב-DB, לא מהבקשה. בדיקות: ההגבלה לא הסתיימה (409, B-3); תאריכי ההיתר בתוך ההגבלה (400).
---                התוצאה: מזהה ההיתר החדש. 02-architecture.md §9.
+--                עם מכשיריו וימיו, ונוצר היתר חדש על אותה הגבלה ולאותו חניך. ההגבלה והחניך נלקחים מההיתר הקודם
+--                ב-DB, לא מהבקשה. בדיקות: ההגבלה לא הסתיימה (409, B-3); תאריכי ההיתר בתוך ההגבלה (400);
+--                היתר עם משך על הגבלת משך ארוך ממנה (400, W-10). התוצאה: מזהה ההיתר החדש. 02-architecture.md §9.
 -- =============================================
 CREATE OR ALTER PROCEDURE [dbo].[SP_AVIV_UPDATE_TRAINEE_PERMIT_FOR_RESTRICTION_NUMBER]
     @IDNT_PREVIOUS              INT,                      -- ההיתר הקודם (AVIV_PERMITS_FOR_RESTRICTION, דגל 0)
@@ -23,6 +23,7 @@ CREATE OR ALTER PROCEDURE [dbo].[SP_AVIV_UPDATE_TRAINEE_PERMIT_FOR_RESTRICTION_N
     @TIME_PERMIT_START          DATETIME = NULL,          -- A-8: שעה על תאריך הבסיס 1900-01-01
     @TIME_PERMIT_END            DATETIME = NULL,
     @IDNT_DEVICE_LIST           dbo.INT_TABLE READONLY,
+    @NUMB_DAY_OF_WEEK_LIST      dbo.INT_TABLE READONLY,   -- W-2: ימי השבוע של ההיתר, 1 = ראשון עד 7 = שבת; ריק = כל הימים
     @TEXT_PERMIT_REASON         VARCHAR(1000),            -- D-6: הפירוט החופשי; varchar כמו העמודה (P-9), אורך לפי I-14
     @CODE_PERMIT_REASON         INT = NULL,               -- I-23, Q-12: קוד הסיבה מהרשימה – מתקבל ולא נכתב עד שה-DBA יוסיף את העמודה CODE_PERMIT_REASON
     @IDNT_USER_APPROVAL         INT,
@@ -37,7 +38,7 @@ BEGIN
     -- ===========================================
     -- מחיקת טבלאות זמניות
     -- ===========================================
-    DROP TABLE IF EXISTS #Devices;
+    DROP TABLE IF EXISTS #Devices, #Days;
 
     -- ===========================================
     -- משתנים
@@ -50,6 +51,7 @@ BEGIN
     -- ההיתר הקודם והגבלת המקור שלו
     DECLARE @RestrictionNumberId INT, @TraineeId INT;
     DECLARE @RestrictionDateStart DATE, @RestrictionDateEnd DATE;
+    DECLARE @RestrictionDurationLimit INT;                           -- W-3: NULL = הגבלה מלאה
 
     -- ההיתר החדש
     DECLARE @PermitId INT;
@@ -62,6 +64,12 @@ BEGIN
     INSERT INTO #Devices (DeviceId)
     SELECT  DISTINCT DEVICE_LIST.IDNT_GENERAL
     FROM    @IDNT_DEVICE_LIST AS DEVICE_LIST;
+
+    CREATE TABLE #Days (NumbDayOfWeek INT PRIMARY KEY);   -- W-7: כפילויות ימים נמנעות כאן; הטווח 1–7 נבדק בסרביס (D-18)
+
+    INSERT INTO #Days (NumbDayOfWeek)
+    SELECT  DISTINCT DAY_LIST.IDNT_GENERAL
+    FROM    @NUMB_DAY_OF_WEEK_LIST AS DAY_LIST;
 
     BEGIN TRANSACTION;
 
@@ -94,8 +102,9 @@ BEGIN
     -- בדיקת הגבלת המקור
     -- ===========================================
     -- B-3: הגבלה שהסתיימה (או הוחלפה בלי הצבעה מחדש) – 409
-    SELECT  @RestrictionDateStart = CAST(DATE_RESTRICTION_START AS DATE),
-            @RestrictionDateEnd   = CAST(DATE_RESTRICTION_END AS DATE)
+    SELECT  @RestrictionDateStart     = CAST(DATE_RESTRICTION_START AS DATE),
+            @RestrictionDateEnd       = CAST(DATE_RESTRICTION_END AS DATE),
+            @RestrictionDurationLimit = NUMB_DURATION_LIMIT
     FROM    dbo.AVIV_RESTRICTION_NUMBER
     WHERE   IDNT_AVIV_RESTRICTION_NUMBER = @RestrictionNumberId
       AND   LOGI_ACTIVE = 1
@@ -111,6 +120,15 @@ BEGIN
         THROW 50400, 'datePermitStart', 1;
 
     -- ===========================================
+    -- בדיקת משך ההיתר
+    -- ===========================================
+    -- W-10: היתר עם משך על הגבלת משך – המשך שלו ארוך ממשך ההגבלה, אחרת הוא לא מתיר דבר.
+    -- "היתר מלא" (בלי משך) מותר תמיד, ועל הגבלה מלאה אין רצפה
+    IF @NUMB_DURATION_LIMIT IS NOT NULL AND @RestrictionDurationLimit IS NOT NULL
+       AND @NUMB_DURATION_LIMIT <= @RestrictionDurationLimit
+        THROW 50400, 'numbDurationLimit', 1;
+
+    -- ===========================================
     -- קובץ האישור
     -- ===========================================
     -- D-13: שורת קובץ אחת לכל גרסה, באותה טרנזקציה
@@ -121,7 +139,7 @@ BEGIN
     SET @FileId = SCOPE_IDENTITY();
 
     -- ===========================================
-    -- ההיתר החדש ומכשיריו
+    -- ההיתר החדש, מכשיריו וימיו
     -- ===========================================
     -- P-6: IDNT_INSTITUTE ו-IDNT_LOCATION נשארים NULL
     INSERT INTO dbo.AVIV_PERMITS_FOR_RESTRICTION
@@ -143,11 +161,24 @@ BEGIN
             @Now, @Now, 1, @IDNT_USER, @REQUEST_UID
     FROM    #Devices AS DEVICES;
 
+    -- W-2: הימים נכתבים כמו המכשירים – שורה לכל יום, תלויה בהיתר
+    INSERT INTO dbo.AVIV_PERMITS_DAY
+            (IDNT_AVIV_PERMITS_FOR_RESTRICTION, NUMB_DAY_OF_WEEK,
+             DATE_CREATED, DATE_UPDATED, LOGI_ACTIVE, IDNT_USER_UPDATE, LAST_REQUEST_UID)
+    SELECT  @PermitId, DAYS.NumbDayOfWeek,
+            @Now, @Now, 1, @IDNT_USER, @REQUEST_UID
+    FROM    #Days AS DAYS;
+
     -- ===========================================
-    -- כיבוי מכשירי ההיתר הקודם
+    -- כיבוי המכשירים והימים של ההיתר הקודם
     -- ===========================================
     -- P-4: שורות הבנים מכובות יחד עם ההיתר שהוחלף
     UPDATE  dbo.AVIV_PERMITS_DEVICE
+    SET     LOGI_ACTIVE = 0, DATE_UPDATED = @Now, IDNT_USER_UPDATE = @IDNT_USER, LAST_REQUEST_UID = @REQUEST_UID
+    WHERE   IDNT_AVIV_PERMITS_FOR_RESTRICTION = @IDNT_PREVIOUS
+      AND   LOGI_ACTIVE = 1;
+
+    UPDATE  dbo.AVIV_PERMITS_DAY
     SET     LOGI_ACTIVE = 0, DATE_UPDATED = @Now, IDNT_USER_UPDATE = @IDNT_USER, LAST_REQUEST_UID = @REQUEST_UID
     WHERE   IDNT_AVIV_PERMITS_FOR_RESTRICTION = @IDNT_PREVIOUS
       AND   LOGI_ACTIVE = 1;

@@ -2,6 +2,8 @@
 
 Status: phase 3 of feature 03, written 2026-11-09 together with the code. Everything in `service-layer/` and `stored-procedures/` is carried by hand to the real .NET 8 service and to SSMS; nothing in this repository runs it. This checklist is the order in which to carry it, what to look at after each step, and which open items the run settles. Decisions referenced here are in [decisions.md](decisions.md) (T-n, TQ-n, TC-n) and in [../number-restrictions/decisions.md](../number-restrictions/decisions.md) (D-n, A-n, I-n, Q-n, C-n); the design is in [02-architecture.md](02-architecture.md).
 
+Amended 2026-12-23 for the permit window (section W of the 04 log): the shared schema script 03 (§B.4), all three procedures re-created (§C), the test scenario with days instead of hours and three result sets (§D), and the smoke tests of §F.4.11.
+
 How to use: features 03 and 04 are deployed together, so section 0 gives the combined order and says which checklist to open at each step. Sections A–D are SSMS only and belong to 03. Section F covers the C# of **both** features (it supersedes §F.1 / §F.2 of the 04 checklist, which were written before the shared code existed). Section G needs the client with the combined C-list applied.
 
 ---
@@ -10,10 +12,12 @@ How to use: features 03 and 04 are deployed together, so section 0 gives the com
 
 *2026-11-10: the three queries written after 03 / 04 (trainees list, devices, lookups) join this order; the full combined table, including them, is [../trainees-list/03-manual-test-checklist.md §0](../trainees-list/03-manual-test-checklist.md). Three procedures of 03 / 04 changed the same day (device ids only, E-8) and are re-created in step 3.*
 
+*2026-12-23: the permit window (W) adds one schema script to step 2 and changes all nine procedures of 03 / 04, which are re-created in step 3; both test scripts changed.*
+
 | Step | What | Checklist |
 |---|---|---|
 | 1 | Environment checks, read-only | [04 §A](../number-restrictions/03-manual-test-checklist.md) (A.1–A.9), then 03 §A below |
-| 2 | DDL: `stored-procedures/schema/01-proposed-schema-changes.sql`, then `02-proposed-schema-changes-trainee-restrictions.sql` | 04 §B, then 03 §B |
+| 2 | DDL: `stored-procedures/schema/01-proposed-schema-changes.sql`, then `02-proposed-schema-changes-trainee-restrictions.sql`, then `03-proposed-schema-changes-permit-window.sql` | 04 §B.1–B.4, then 03 §B.1–B.3, then 04 §B.5–B.9 and 03 §B.4 |
 | 3 | Procedures: the six of `stored-procedures/number-restrictions/`, then the three of `stored-procedures/trainee-restrictions/` | 04 §C, then 03 §C |
 | 4 | Test data: `number-restrictions/00-test-data.sql`, then `trainee-restrictions/00-test-data.sql` (independent id series, T-15; any order works) | 04 §D–§E, then 03 §D |
 | 5 | C# of both features in one build: shared files, the 04 files in their new places, the 03 files | **03 §F only** |
@@ -64,11 +68,19 @@ SELECT (SELECT COUNT(*) FROM dbo.AVIV_TRAINEE_RESTRICTION) AS trainee_restrictio
        (SELECT COUNT(*) FROM dbo.AVIV_PERMITS_FOR_RESTRICTION WHERE CODE_RESTRICTION_TYPE = 1 AND LOGI_RESTRICTION_INLINE_PERMIT = 0) AS type1_rows_with_flag_0;
 ```
 
+- [ ] **B.4 The permit-window script (added 2026-12-23).** `stored-procedures/schema/03-proposed-schema-changes-permit-window.sql` is applied once for both features, by 04 §B.5–B.9; it creates `AVIV_PERMITS_DAY`, which the three procedures below need, and it does not change 03 data. One count belongs to 03 (WQ-3): trainee restrictions that still carry hours on their inline row. The client no longer shows or sends hours, so they stay until the record is next updated; 0 means nothing to decide.
+
+```sql
+SELECT COUNT(*) AS trainee_restrictions_with_hours
+FROM   dbo.AVIV_PERMITS_FOR_RESTRICTION
+WHERE  CODE_RESTRICTION_TYPE = 1 AND LOGI_RESTRICTION_INLINE_PERMIT = 1 AND LOGI_ACTIVE = 1 AND TIME_PERMIT_START IS NOT NULL;
+```
+
 ---
 
 ## C. Create the three procedures (`stored-procedures/trainee-restrictions/`)
 
-Each file starts with `USE [ZeroThree03]` and uses `CREATE OR ALTER`, so the order does not matter and re-running is safe. They need §B done (the column `IDNT_TRAINEE`) and the 04 DDL (the flag column).
+Each file starts with `USE [ZeroThree03]` and uses `CREATE OR ALTER`, so the order does not matter and re-running is safe. They need §B done (the column `IDNT_TRAINEE`; since 2026-12-23 also the table `AVIV_PERMITS_DAY`, §B.4) and the 04 DDL (the flag column). *(2026-12-23)* All three changed for the permit window: re-create every one of them.
 
 - [ ] **C.1** `SP_AVIV_GET_TRAINEE_RESTRICTIONS.sql`
 - [ ] **C.2** `SP_AVIV_CREATE_TRAINEE_RESTRICTION.sql`
@@ -85,25 +97,26 @@ A failure at this step is almost always a column name (A.1) or a missing DDL col
 
 ## D. Run the test script (`stored-procedures/trainee-restrictions/00-test-data.sql`)
 
-Run the whole file (F5) and read the grids top to bottom. The script is re-runnable: it removes everything of trainees `998001` and `998002` first, including the rows the save examples created. Devices `999001` / `999002`, approver `999001` and user `999999` are sentinels that exist nowhere else; the device set returns ids only (E-8, 2026-11-10). Dates are relative to today.
+Run the whole file (F5) and read the grids top to bottom. The script is re-runnable: it removes everything of trainees `998001` and `998002` first, including the rows the save examples created. Devices `999001` / `999002`, approver `999001` and user `999999` are sentinels that exist nowhere else; the device set returns ids only (E-8, 2026-11-10). Dates are relative to today. *(2026-12-23)* The scenario has days instead of hours (TI-9): R2 has Friday and Saturday (6, 7) with two devices, R4 has Friday only, and no row has hours.
 
 ### D.1 Scenario ids
 
 - [ ] One grid, 8 rows, every `Id` filled: `TestTrainee`, `SecondTrainee`, R1 restriction, R2 restriction, R2 inline conditions, R3 restriction, R4 restriction, R4 inline conditions.
 
-### D.2 Read 1 – history of trainee 998001 (two grids)
+### D.2 Read 1 – history of trainee 998001 (three grids since 2026-12-23)
 
 - [ ] **Set 1 – restrictions:** 4 rows.
-  - R1: `IsEnded` 0, `ConditionsRowId` NULL, `NumbDurationLimit` 10, times NULL.
-  - R2: `IsEnded` 0, `ConditionsRowId` = R2 inline conditions, `NumbDurationLimit` NULL, `TimePermitStart` 16:00, `TimePermitEnd` 18:00.
+  - R1: `IsEnded` 0, `ConditionsRowId` NULL, `NumbDurationLimit` 10.
+  - R2: `IsEnded` 0, `ConditionsRowId` = R2 inline conditions, `NumbDurationLimit` NULL.
   - R3: `IsEnded` 1, `ConditionsRowId` NULL.
-  - R4: `IsEnded` 0 (future is not ended, C-11), `ConditionsRowId` = R4 inline conditions, 08:00–12:00.
-  - Every row: `TextReason` filled, `TextFile` = the test path, `IdntUserApproval` 999001, `DateCreated` filled.
+  - R4: `IsEnded` 0 (future is not ended, C-11), `ConditionsRowId` = R4 inline conditions.
+  - Every row: times NULL (W-11), `TextReason` filled, `TextFile` = the test path, `IdntUserApproval` 999001, `DateCreated` filled.
 - [ ] **Set 2 – devices:** 2 rows keyed by R2's `ConditionsRowId`: 999001 and 999002 (two columns only, E-8).
+- [ ] **Set 3 – days (W-8):** 3 rows keyed by `ConditionsRowId`: R2's conditions row → 6 and 7; R4's conditions row → 6. Two columns only (`ConditionsRowId`, `NumbDayOfWeek`).
 
 ### D.3 Read 2 – trainee 998002
 
-- [ ] Two empty grids, no error.
+- [ ] Three empty grids, no error.
 
 ### D.4 Read 3 – both trainees
 
@@ -111,10 +124,10 @@ Run the whole file (F5) and read the grids top to bottom. The script is re-runna
 
 ### D.5 Saves 1–4 (one grid each)
 
-- [ ] **Save 1 – create for two trainees, duplicate device:** 2 rows, one per trainee; each with `InlineConditionsId` set (devices exist, T-2), `NumbDurationLimit` NULL, times NULL, `DeviceRows` 1 (the duplicate removed, A-1).
-- [ ] **Save 2 – create duration only:** 1 row, `NumbDurationLimit` 20, `InlineConditionsId` NULL (no inline row, T-2).
-- [ ] **Save 3 – update R2, hours and devices removed:** `Result` OK, `OldRowActive` 0, `OldInlineActive` 0, `OldInlineActiveDevices` 0, `NewInlineRows` 0, `NewTraineeId` 998001 (taken from the previous row, T-9), `NewDuration` NULL. One active row for the restriction across all tables (T-7).
-- [ ] **Save 4 – update R1, hours added:** `NewDuration` 10 (on the restriction row, T-2), `NewInlineConditionsId` set, 17:00–19:00, `InlineDuration` NULL, `NewInlineDevices` 0, `OldRowActive` 0.
+- [ ] **Save 1 – create for two trainees, duplicate device:** 2 rows, one per trainee; each with `InlineConditionsId` set (devices exist, W-4), `NumbDurationLimit` NULL, times NULL, `DeviceRows` 1 (the duplicate removed, A-1), `DayRows` 0.
+- [ ] **Save 2 – create duration only:** 1 row, `NumbDurationLimit` 20, `InlineConditionsId` NULL (no inline row, W-4).
+- [ ] **Save 3 – update R2, permit window removed:** `Result` OK, `OldRowActive` 0, `OldInlineActive` 0, `OldInlineActiveDevices` 0, `OldInlineActiveDays` 0, `NewInlineRows` 0, `NewTraineeId` 998001 (taken from the previous row, T-9), `NewDuration` NULL. One active row for the restriction across all tables (T-7).
+- [ ] **Save 4 – update R1, Friday added:** `NewDuration` 10 (on the restriction row, T-2), `NewInlineConditionsId` set, times NULL (W-11), `InlineDuration` NULL, `NewInlineDays` 1 (Friday was sent twice, W-7), `NewInlineDevices` 0, `OldRowActive` 0. Reading (W-1): every call is capped at 10 minutes, except on Fridays, when there is no cap.
 
 ### D.6 Errors 1–4 (one grid each)
 
@@ -129,10 +142,11 @@ Every grid must show `ErrorNumber` and `ErrorMessage` equal to its `Expected` co
 
 - [ ] All four match.
 
-### D.7 Read 4 – history of both trainees after the saves (two grids)
+### D.7 Read 4 – history of both trainees after the saves (three grids since 2026-12-23)
 
-- [ ] **Set 1:** 7 rows. Trainee 998001: R1's new version (10 min, `ConditionsRowId` set, 17:00–19:00), R2's new version (NULL duration, `ConditionsRowId` NULL), R3 (`IsEnded` 1), R4, the Save 1 row (`ConditionsRowId` set, times NULL), the Save 2 row (20 min, `ConditionsRowId` NULL). Trainee 998002: the Save 1 row. Not returned: the replaced versions of R1 and R2.
-- [ ] **Set 2:** 2 rows, device 999002, one for each Save 1 conditions row. Not returned: R2's old devices (inactive); R1-new and R4 have hours only.
+- [ ] **Set 1:** 7 rows, times NULL in every one. Trainee 998001: R1's new version (10 min, `ConditionsRowId` set), R2's new version (NULL duration, `ConditionsRowId` NULL), R3 (`IsEnded` 1), R4 (`ConditionsRowId` set), the Save 1 row (`ConditionsRowId` set), the Save 2 row (20 min, `ConditionsRowId` NULL). Trainee 998002: the Save 1 row. Not returned: the replaced versions of R1 and R2.
+- [ ] **Set 2 – devices:** 2 rows, device 999002, one for each Save 1 conditions row. Not returned: R2's old devices (inactive); R1-new and R4 have days only.
+- [ ] **Set 3 – days:** 2 rows, both day 6: R1's new conditions row and R4's conditions row. Not returned: R2's old days (inactive).
 
 ### D.8 Audit stamps (D-14, D-19)
 
@@ -190,6 +204,12 @@ Run after section D, so that the test scenario is in the database, and after 04 
 - [ ] **F.4.7 Update 409.** `PUT UpdateTraineeRestriction` with `idntPrevious` of a row the test script already replaced (the old R2 row from D.1). Expected 409 `{ "code": "CONFLICT", "message": "idntPrevious", "fieldErrors": { "idntPrevious": "" } }` (thrown by the procedure, translated by `SqlErrorMapper` inside `ApiActionRunner`). The same with the ended R3 row.
 - [ ] **F.4.8 Update 200.** `PUT UpdateTraineeRestriction` with `idntPrevious` = the id from F.4.4, the same body without hours and devices. Expected 200 a new id; the history shows the new row only, with `devices` empty and times null; in SSMS the old row, its inline row and its device are `LOGI_ACTIVE` 0.
 - [ ] **F.4.9 Update 400.** `idntPrevious` 0 → 400 `idntPrevious` (validator, before any database call).
+- [ ] **F.4.11 Permit window (added 2026-12-23, W).** Run after section D.
+  - **History.** Every record carries `numbDayOfWeekList`: `[6]` on R1-new and on R4, `[]` on the others; `timePermitStart` / `timePermitEnd` are null on every record of the scenario.
+  - **Create with a window.** `POST CreateTraineeRestriction` with `idntTraineeList` [998001], `numbDurationLimit` 10, `numbDayOfWeekList` `[7, 6, 6]`, `idntDeviceList` [999001], no times. Expected 200; the history shows `numbDayOfWeekList` `[6, 7]`; in SSMS the restriction row has `NUMB_DURATION_LIMIT` 10 and the inline row has NULL duration, NULL times, one device row and two day rows.
+  - **Days 400.** `numbDayOfWeekList` `[0]` or `[8]` → 400 `numbDayOfWeekList`. A body without the field: the validator reads a missing list as no days (W-7), so the expected answer is 200. If the service's model binding rejects a missing array before the validator runs, the answer is ASP.NET's own 400 as in F.4.2 – record which of the two happened; the client always sends the field.
+  - **Update that removes the window.** `PUT UpdateTraineeRestriction` on the record created above with `numbDayOfWeekList` `[]` and `idntDeviceList` `[]`. Expected 200; in SSMS the old inline row, its device and its two days are `LOGI_ACTIVE` 0, and the new version has no inline row.
+  - **Hours.** The calls of F.4.4 and F.4.6 still pass: the client stopped sending hours, the service did not stop accepting them (W-11).
 - [ ] **F.4.10 500 path.** Covered by 04 §F.4.11 (the shared `ApiActionRunner` logs and returns `SERVER_ERROR`); 03 has no lock to hold. Optional: stop the SQL Server service and call the history → 500 with one log line `Error at GetTraineeRestrictions`.
 
 ---
@@ -204,12 +224,12 @@ Note: the trainees list ("מוגבל עד", the restriction flags and filter) st
 
 ### G.2 Flows (mobile in Chrome device mode, and the desktop drawer)
 
-- [ ] **History list** for trainee 998001 (or a real trainee after real saves): the records appear with the type label ("הגבלה מלאה" / "הגבלת משך שיחה - עד 10 דק׳" from `numbDurationLimit`), "פעילה" / "הסתיימה" from `isEnded` (R4, the future one, shows "פעילה" – OQ-01), hours and devices per spec 03 §3.2 ("כל היום" / "כל המכשירים" / "לא הוגדרו"), "סיבה" as "לא צוין" (C-2), details, approver shown by id or the client's fallback (C-8), the file name from the path.
+- [ ] **History list** for trainee 998001 (or a real trainee after real saves): the records appear with the type label ("הגבלה מלאה" / "הגבלת משך שיחה - עד 10 דק׳" from `numbDurationLimit`), "פעילה" / "הסתיימה" from `isEnded` (R4, the future one, shows "פעילה" – OQ-01), hours and devices per spec 03 §3.2 ("כל היום" / "כל המכשירים" / "לא הוגדרו") – *since 2026-12-23 one "היתר" row instead, with the window as one line: the days, then the devices ("שישי, שבת · 2 מכשירים" on R2 before the saves), or "לא הוגדר" when there is no window* – "סיבה" as "לא צוין" (C-2), details, approver shown by id or the client's fallback (C-8), the file name from the path.
 - [ ] **Empty state**: trainee 998002 before the saves → "לא נמצאו הגבלות".
 - [ ] **Error state**: service stopped → "לא ניתן לטעון את ההגבלות" + "טעינה מחדש", not a blank screen.
-- [ ] **Create**: full restriction with nothing; duration-limited; with hours; with devices; with everything. Each validator 400 lands on its slot per spec 03 form §6.3 with the server names (C-4); a 400 for a hidden field (`idntTraineeList`) shows as a general error.
+- [ ] **Create**: full restriction with nothing; duration-limited; with days; with devices; with both *(2026-12-23: days replace the hours – the form of 03 has no hours field)*. Each validator 400 lands on its slot per spec 03 form §6.3 with the server names (C-4); a 400 for a hidden field (`idntTraineeList`) shows as a general error.
 - [ ] **Edit (new version)**: edit an active record → the history shows the new row only; edit a future record → allowed; the card of an ended record offers "יצירת הגבלה דומה" instead of "עריכה". Two tabs editing the same record: the second save gets 409 and the client shows its conflict message.
-- [ ] **Create based on** an ended record: the form opens prefilled (type, minutes, hours, devices, details), dates today / tomorrow, approver and file empty; save creates a new record and the ended one is unchanged.
+- [ ] **Create based on** an ended record: the form opens prefilled (type, minutes, days, devices, details), dates today / tomorrow, approver and file empty; save creates a new record and the ended one is unchanged.
 - [ ] **Approval file**: `textFile` round-trips; the card shows the file name derived from the path (D-13).
 - [ ] **Desktop drawer**: the same flows in the history layer and the form layer.
 
@@ -232,5 +252,7 @@ Note: the trainees list ("מוגבל עד", the restriction flags and filter) st
 | T-2 hybrid | D.5 Saves 2 and 4, F.4.4 | duration on the restriction row, NULL on the inline row |
 | I-22 `A_WORKERS` columns (approver name) | A.7, F.4.1 | confirmed / corrected names (shared with 04 §H) |
 | I-23 reason code accepted, not stored | F.4.4, F.4.6 | 400 on 0; saves succeed; no column written |
+| W-2, W-4 days on a trainee restriction | D.2 set 3, D.5 Saves 2 and 4, F.4.11 | day rows on the inline row; no inline row for a duration alone |
+| WQ-3 older rows with hours | B.4 | the count, and what the owner decided |
 
 Anything that did not match an expectation above is a defect in the procedures or the service: report it with the grid or the response body, and the fix lands in a batch 5 together with the 04 fixes.

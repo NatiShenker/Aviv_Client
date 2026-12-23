@@ -6,13 +6,17 @@ namespace Aviv_Service.Services;
 /// <summary>
 /// כללי הקלט המשותפים לכל בקשות השמירה והקריאה (D-18, T-12): כל כלל מקבל את שם השדה כפרמטר וזורק ApiException(400, שם השדה)
 /// על הכלל הראשון שנכשל. הוולידטור של כל פיצ'ר מרכיב מהם את הבדיקה שלו עם רשימת שמות השדות שלו (I-21).
-/// D-18: אין אילוצי CHECK ב-DB, ולכן סדר התאריכים, טווח המשך וזוג השעות נבדקים כאן בלבד.
+/// D-18: אין אילוצי CHECK ב-DB, ולכן סדר התאריכים, טווח המשך, טווח ימי השבוע וזוג השעות נבדקים כאן בלבד.
 /// </summary>
 public static class RequestRules
 {
     // ספק 03 / 04 form §5: משך שיחה בדקות, מספר שלם בין 1 ל-120
     public const int DurationMinutesMin = 1;
     public const int DurationMinutesMax = 120;
+
+    // W-2: ימי השבוע כפי שהם נשמרים ב-NUMB_DAY_OF_WEEK – 1 = ראשון עד 7 = שבת. קבועים בקוד ולא ב-DECODE
+    public const int DayOfWeekMin = 1;
+    public const int DayOfWeekMax = 7;
 
     // ===========================================
     // רשימות מזהים
@@ -45,6 +49,25 @@ public static class RequestRules
         }
 
         return ids.Distinct().ToArray();
+    }
+
+    /// <summary>
+    /// ימי השבוע של חלון ההיתר (W-7): רשימה שיכולה להיות ריקה (ריק = כל הימים), כל ערך בין 1 ל-7, ללא כפילויות.
+    /// כמו ברשימות המזהים, רשימה חסרה היא ריקה וכפילויות מוסרות; ערך מחוץ לטווח הוא 400.
+    /// </summary>
+    public static int[] DistinctDaysOfWeek(int[]? dayNumbers, string fieldName)
+    {
+        if (dayNumbers is null)
+        {
+            return [];
+        }
+
+        if (dayNumbers.Any(dayNumber => dayNumber is < DayOfWeekMin or > DayOfWeekMax))
+        {
+            throw ApiException.Validation(fieldName);
+        }
+
+        return dayNumbers.Distinct().ToArray();
     }
 
     // ===========================================

@@ -24,6 +24,7 @@ import {
   SERVER_FIELDS,
   checkApproval,
   checkConditions,
+  normalizeDayOfWeekList,
   requireDateRange,
   requireIdList,
   requirePositive,
@@ -123,8 +124,11 @@ function buildRestrictionRecord(
     dateStart: input.dateRestrictionStart,
     dateEnd: input.dateRestrictionEnd,
     numbDurationLimit: input.numbDurationLimit,
+    // בהגבלה לחניך אין שעות: הטופס שולח null, והשדות נשארים בחוזה המשותף
     timePermitStart: input.timePermitStart,
     timePermitEnd: input.timePermitEnd,
+    // הימים בלי כפילויות, כמו שהשרת כותב אותם ל-AVIV_PERMITS_DAY
+    numbDayOfWeekList: normalizeDayOfWeekList(input.numbDayOfWeekList),
     // E-8: מזהי המכשירים כפי שנשלחו (אחרי הסרת כפילויות באימות), כמו AVIV_PERMITS_DEVICE
     idntDeviceList: input.idntDeviceList,
     ...decisionFromInput(input.textRestrictionReason, input, identity.fileId),

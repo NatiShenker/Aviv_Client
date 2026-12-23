@@ -29,14 +29,16 @@ public class TraineeRestrictionsRepository(IDataAccess dataAccess) : ITraineeRes
 
         List<TraineeRestrictionRow> restrictions = [];
         List<DeviceRow> devices = [];
+        List<DayRow> days = [];
 
         await dataAccess.QueryMultiple(parameters, StoredProcedures.GET_TRAINEE_RESTRICTIONS, DatabaseName, reader =>
         {
             restrictions.AddRange(reader.Read<TraineeRestrictionRow>());
             devices.AddRange(reader.Read<DeviceRow>());
+            days.AddRange(reader.Read<DayRow>());
         });
 
-        return new TraineeRestrictionsRowSets(restrictions, devices);
+        return new TraineeRestrictionsRowSets(restrictions, devices, days);
     }
 
     // ===========================================
@@ -48,7 +50,7 @@ public class TraineeRestrictionsRepository(IDataAccess dataAccess) : ITraineeRes
         var parameters = new DynamicParameters();
         ProcedureParameters.AddIdList(parameters, "@IDNT_TRAINEE_LIST", request.IdntTraineeList);
         ProcedureParameters.AddDateRange(parameters, "@DATE_RESTRICTION_START", request.DateRestrictionStart, "@DATE_RESTRICTION_END", request.DateRestrictionEnd);
-        ProcedureParameters.AddConditions(parameters, request.NumbDurationLimit, request.TimePermitStart, request.TimePermitEnd, request.IdntDeviceList);
+        ProcedureParameters.AddConditions(parameters, request.NumbDurationLimit, request.NumbDayOfWeekList, request.TimePermitStart, request.TimePermitEnd, request.IdntDeviceList);
         ProcedureParameters.AddApproval(parameters, "@TEXT_RESTRICTION_REASON", request.TextRestrictionReason, TraineeRestrictionsLimits.DetailsMaxLength, "@CODE_RESTRICTION_REASON", request.CodeRestrictionReason, request.IdntUserApproval, request.TextFile);
         ProcedureParameters.AddActingUser(parameters, actingUserId, requestUid);
 
@@ -60,7 +62,7 @@ public class TraineeRestrictionsRepository(IDataAccess dataAccess) : ITraineeRes
         var parameters = new DynamicParameters();
         parameters.Add("@IDNT_PREVIOUS", request.IdntPrevious, DbType.Int32);
         ProcedureParameters.AddDateRange(parameters, "@DATE_RESTRICTION_START", request.DateRestrictionStart, "@DATE_RESTRICTION_END", request.DateRestrictionEnd);
-        ProcedureParameters.AddConditions(parameters, request.NumbDurationLimit, request.TimePermitStart, request.TimePermitEnd, request.IdntDeviceList);
+        ProcedureParameters.AddConditions(parameters, request.NumbDurationLimit, request.NumbDayOfWeekList, request.TimePermitStart, request.TimePermitEnd, request.IdntDeviceList);
         ProcedureParameters.AddApproval(parameters, "@TEXT_RESTRICTION_REASON", request.TextRestrictionReason, TraineeRestrictionsLimits.DetailsMaxLength, "@CODE_RESTRICTION_REASON", request.CodeRestrictionReason, request.IdntUserApproval, request.TextFile);
         ProcedureParameters.AddActingUser(parameters, actingUserId, requestUid);
 

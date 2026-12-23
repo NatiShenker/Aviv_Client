@@ -96,6 +96,7 @@ export const NUMBER_RECORD_ERROR_SLOTS: readonly NumberRecordErrorSlot[] = [
   "restriction",
   "duration",
   "dates",
+  "days",
   "hours",
   "devices",
   "reason",
@@ -110,6 +111,7 @@ export const NUMBER_RECORD_FIELD_IDS: Record<NumberRecordErrorSlot, string> = {
   restriction: "number-record-restriction",
   dates: "number-record-start-date",
   duration: "number-record-duration",
+  days: "number-record-days",
   hours: "number-record-start-time",
   devices: "number-record-devices",
   reason: "number-record-reason",
@@ -356,7 +358,7 @@ export function chooseRestriction(
     values: { ...state.values, startDate, endDate: restriction.dateEnd, ...terms },
     touchedDates: touchedDatesFor(true),
     openConditions: openConditionsForTerms(terms),
-    errors: withoutErrors(state.errors, ["restriction", "dates", "duration", "hours", "devices"]),
+    errors: withoutErrors(state.errors, ["restriction", "dates", "duration", "days", "hours", "devices"]),
   };
 }
 
@@ -381,6 +383,15 @@ export function shouldShowDetailBlocks(state: NumberRecordFormState): boolean {
 export function permitDateBounds(state: NumberRecordFormState): DateBounds | null {
   const restriction = state.recordType === "permit" ? state.selectedRestriction : null;
   return restriction ? { min: restriction.dateStart, max: restriction.dateEnd } : null;
+}
+
+/**
+ * היתר על הגבלת משך: המשך של ההיתר חייב להיות ארוך ממשך ההגבלה, כמו שהתאריכים שלו בתוך התקופה שלה
+ * (ספק 04 form §5). null = אין רצפה: הגבלה, או היתר על הגבלה מלאה - "היתר מלא" מותר תמיד
+ */
+export function permitDurationFloor(state: NumberRecordFormState): number | null {
+  const restriction = state.recordType === "permit" ? state.selectedRestriction : null;
+  return restriction?.numbDurationLimit ?? null;
 }
 
 export function buildFormTitle({ mode, recordType }: Pick<NumberRecordFormState, "mode" | "recordType">): string {
@@ -416,6 +427,7 @@ export function showErrors(state: NumberRecordFormState, errors: NumberRecordFor
     ...state,
     errors,
     openConditions: {
+      days: state.openConditions.days || Boolean(errors.days),
       hours: state.openConditions.hours || Boolean(errors.hours),
       devices: state.openConditions.devices || Boolean(errors.devices),
     },

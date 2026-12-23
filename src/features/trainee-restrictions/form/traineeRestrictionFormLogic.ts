@@ -3,7 +3,6 @@ import {
   createNewConditionsValues,
   toConditionsInput,
   validateDuration,
-  validateHours,
   type CallConditionsValues,
 } from "@/features/records/form/call-conditions/callConditionsLogic";
 import { createDefaultDateRange, validateDateRange } from "@/features/records/form/dateRangeLogic";
@@ -37,6 +36,12 @@ import type {
 export interface TraineeRestrictionFormValues extends CallConditionsValues, DecisionValues {}
 
 /**
+ * בהגבלה לחניך אין שעות (ספק 03 overview §2.1). שדות השעות נשארים בחוזה המשותף, ולכן רשומה שנשמרה בעבר עם שעות
+ * נטענת בלעדיהן - וכך הטופס שולח אותן תמיד כ-null
+ */
+const WITHOUT_HOURS = { startTime: "", endTime: "" } as const;
+
+/**
  * ערכי פתיחה (ספק 03 form §4.1): הגבלה חדשה, עריכה של רשומה, או הגבלה חדשה על בסיס רשומה שהסתיימה -
  * הסוג והתנאים, הסיבה והפירוט עוברים; התאריכים, הגורם המאשר והקובץ חדשים
  */
@@ -48,10 +53,15 @@ export function createInitialTraineeRestrictionValues(
     case "new":
       return { ...createNewConditionsValues(today), ...createEmptyDecisionValues() };
     case "edit":
-      return { ...conditionsValuesFromRecord(startingPoint.record), ...decisionValuesFromRecord(startingPoint.record) };
+      return {
+        ...conditionsValuesFromRecord(startingPoint.record),
+        ...WITHOUT_HOURS,
+        ...decisionValuesFromRecord(startingPoint.record),
+      };
     case "basedOn":
       return {
         ...conditionsValuesFromRecord(startingPoint.record),
+        ...WITHOUT_HOURS,
         ...createDefaultDateRange(today),
         ...createBasedOnDecisionValues(startingPoint.record),
       };
@@ -60,7 +70,8 @@ export function createInitialTraineeRestrictionValues(
 
 // ── שגיאות ──
 
-export type TraineeRestrictionErrorSlot = CallFormErrorSlot;
+/** בטופס הזה אין שעות, ולכן גם אין להן מקום שגיאה */
+export type TraineeRestrictionErrorSlot = Exclude<CallFormErrorSlot, "hours">;
 
 export type TraineeRestrictionFormErrors = FormErrors<TraineeRestrictionErrorSlot>;
 
@@ -68,7 +79,7 @@ export type TraineeRestrictionFormErrors = FormErrors<TraineeRestrictionErrorSlo
 export const RESTRICTION_ERROR_SLOTS: readonly TraineeRestrictionErrorSlot[] = [
   "duration",
   "dates",
-  "hours",
+  "days",
   "devices",
   "reason",
   "details",
@@ -80,7 +91,7 @@ export const RESTRICTION_ERROR_SLOTS: readonly TraineeRestrictionErrorSlot[] = [
 export const RESTRICTION_FIELD_IDS: Record<TraineeRestrictionErrorSlot, string> = {
   dates: "restriction-start-date",
   duration: "restriction-duration",
-  hours: "restriction-start-time",
+  days: "restriction-days",
   devices: "restriction-devices",
   reason: "restriction-reason",
   details: "restriction-details",
@@ -95,14 +106,18 @@ export function validateTraineeRestrictionForm(values: TraineeRestrictionFormVal
   return removeEmptyErrors<TraineeRestrictionErrorSlot>({
     duration: validateDuration(values),
     dates: validateDateRange(values),
-    hours: validateHours(values),
     ...validateDecision(values),
   });
 }
 
-/** שגיאות שרת (400) → מקומות בטופס (ספק 03 form §6.3), לפי שמות השדות של השרת (C-4) */
+/**
+ * שגיאות שרת (400) → מקומות בטופס (ספק 03 form §6.3), לפי שמות השדות של השרת (C-4).
+ * לשעות אין שדה בטופס הזה, ולכן שגיאה עליהן לא מקבלת מקום - והטופס מציג את שגיאת השמירה הכללית
+ */
 export function mapTraineeRestrictionServerErrors(fieldErrors: Record<string, string>): TraineeRestrictionFormErrors {
-  return mapServerFieldErrors(fieldErrors, CALL_FORM_SERVER_FIELD_SLOTS);
+  // שגיאת השעות נקשרת למשתנה רק כדי להישאר מחוץ לשגיאות שמוצגות
+  const { hours: _hoursError, ...visibleErrors } = mapServerFieldErrors(fieldErrors, CALL_FORM_SERVER_FIELD_SLOTS);
+  return visibleErrors;
 }
 
 // ── בניית הבקשה (ספק 03 form §4.7, §6.1) ──

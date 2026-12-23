@@ -11,6 +11,7 @@ export type FormErrors<TSlot extends string> = Partial<Record<TSlot, string>>;
 export type CallFormErrorSlot =
   | "dates"
   | "duration"
+  | "days"
   | "hours"
   | "devices"
   | "reason"
@@ -71,6 +72,7 @@ export const CALL_FORM_SERVER_FIELD_SLOTS: Record<string, CallFormErrorSlot> = {
   datePermitStart: "dates",
   datePermitEnd: "dates",
   numbDurationLimit: "duration",
+  numbDayOfWeekList: "days",
   timePermitStart: "hours",
   timePermitEnd: "hours",
   idntDeviceList: "devices",

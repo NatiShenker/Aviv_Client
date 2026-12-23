@@ -6,7 +6,7 @@ namespace Aviv_Service.Services.TraineeRestrictions;
 /// <summary>
 /// האימות המבני של כל בקשה של "הגבלות לחניך", לפני כל פנייה ל-DB (02-architecture.md §6, A-12), מורכב מכללי RequestRules
 /// עם שמות השדות של TraineeRestrictionsRequestFields (T-12, I-21). הכלל הראשון שנכשל בשדה הופך ל-ApiException(400, שם השדה).
-/// I-4: כל שיטה מחזירה עותק מנורמל של הבקשה (record עם with) – מזהים ללא כפילויות – והעותק הזה הוא שממשיך ל-repository.
+/// I-4: כל שיטה מחזירה עותק מנורמל של הבקשה (record עם with) – מזהים וימים ללא כפילויות – והעותק הזה הוא שממשיך ל-repository.
 /// </summary>
 public static class TraineeRestrictionsRequestValidator
 {
@@ -21,33 +21,38 @@ public static class TraineeRestrictionsRequestValidator
     {
         int[] traineeIds = RequestRules.RequireIdList(request.IdntTraineeList, TraineeRestrictionsRequestFields.IdntTraineeList);
         RequestRules.RequireDateRange(request.DateRestrictionStart, request.DateRestrictionEnd, TraineeRestrictionsRequestFields.DateRestrictionStart, TraineeRestrictionsRequestFields.DateRestrictionEnd);
-        int[] deviceIds = ValidateConditions(request.NumbDurationLimit, request.TimePermitStart, request.TimePermitEnd, request.IdntDeviceList);
+        (int[] dayNumbers, int[] deviceIds) = ValidateConditions(request.NumbDurationLimit, request.NumbDayOfWeekList, request.TimePermitStart, request.TimePermitEnd, request.IdntDeviceList);
         ValidateApproval(request.TextRestrictionReason, request.CodeRestrictionReason, request.IdntUserApproval, request.TextFile);
 
-        return request with { IdntTraineeList = traineeIds, IdntDeviceList = deviceIds };
+        return request with { IdntTraineeList = traineeIds, NumbDayOfWeekList = dayNumbers, IdntDeviceList = deviceIds };
     }
 
     public static UpdateTraineeRestrictionRequestDto ValidateUpdate(UpdateTraineeRestrictionRequestDto request)
     {
         RequestRules.RequirePositive(request.IdntPrevious, TraineeRestrictionsRequestFields.IdntPrevious);
         RequestRules.RequireDateRange(request.DateRestrictionStart, request.DateRestrictionEnd, TraineeRestrictionsRequestFields.DateRestrictionStart, TraineeRestrictionsRequestFields.DateRestrictionEnd);
-        int[] deviceIds = ValidateConditions(request.NumbDurationLimit, request.TimePermitStart, request.TimePermitEnd, request.IdntDeviceList);
+        (int[] dayNumbers, int[] deviceIds) = ValidateConditions(request.NumbDurationLimit, request.NumbDayOfWeekList, request.TimePermitStart, request.TimePermitEnd, request.IdntDeviceList);
         ValidateApproval(request.TextRestrictionReason, request.CodeRestrictionReason, request.IdntUserApproval, request.TextFile);
 
-        return request with { IdntDeviceList = deviceIds };
+        return request with { NumbDayOfWeekList = dayNumbers, IdntDeviceList = deviceIds };
     }
 
     // ===========================================
     // תנאי ההגבלה, והאישור
     // ===========================================
 
-    /// <summary>משך ריק או 1–120; שעות שתיהן או אף אחת; מכשירים חיוביים ללא כפילויות (ריק = כל המכשירים).</summary>
-    private static int[] ValidateConditions(int? durationMinutes, string? timePermitStart, string? timePermitEnd, int[]? deviceIds)
+    /// <summary>
+    /// משך ריק או 1–120; ימים בין 1 ל-7 ללא כפילויות (ריק = כל הימים, W-7); שעות שתיהן או אף אחת (W-11: הקליינט שולח אותן ריקות);
+    /// מכשירים חיוביים ללא כפילויות (ריק = כל המכשירים). מוחזרות שתי הרשימות המנורמלות (I-4).
+    /// </summary>
+    private static (int[] DayNumbers, int[] DeviceIds) ValidateConditions(int? durationMinutes, int[]? dayNumbers, string? timePermitStart, string? timePermitEnd, int[]? deviceIds)
     {
         RequestRules.RequireDurationRange(durationMinutes, TraineeRestrictionsRequestFields.NumbDurationLimit);
+        int[] distinctDayNumbers = RequestRules.DistinctDaysOfWeek(dayNumbers, TraineeRestrictionsRequestFields.NumbDayOfWeekList);
         RequestRules.ValidateTimeWindow(timePermitStart, timePermitEnd, TraineeRestrictionsRequestFields.TimePermitStart, TraineeRestrictionsRequestFields.TimePermitEnd);
+        int[] distinctDeviceIds = RequestRules.DistinctPositiveIds(deviceIds, TraineeRestrictionsRequestFields.IdntDeviceList);
 
-        return RequestRules.DistinctPositiveIds(deviceIds, TraineeRestrictionsRequestFields.IdntDeviceList);
+        return (distinctDayNumbers, distinctDeviceIds);
     }
 
     /// <summary>פירוט חובה עד אורך העמודה (T-3, I-14), קוד סיבה חובה (I-23), מאשר, ונתיב קובץ חובה (D-13).</summary>

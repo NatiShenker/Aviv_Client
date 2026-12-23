@@ -41,8 +41,10 @@ The scope is a display derivation (2026-11-09): the server returns `sourceRestri
 - **A permit always relies on one specific restriction.** The user finds it by entering the full number and choosing among the restrictions that apply to this trainee.
 - **One number per permit.**
 - **Dates must be inside the restriction's period.** Default: from the later of today and the restriction's start, to the restriction's end.
-- **Several permits on the same restriction are allowed** (e.g. 08:00–09:00 and 18:00–19:00). Each is a separate record. Overlaps are not checked ([OQ-12](../../pending-decisions.md#oq-12)).
+- **Several permits on the same restriction are allowed** (e.g. 08:00–09:00 and 18:00–19:00). Each is a separate record – this is how a number gets more than one window. Overlaps are not checked ([OQ-12](../../pending-decisions.md#oq-12)).
+- **Duration, against a duration restriction** (decided 2026-12-15): when the restriction the permit relies on is a duration restriction of X minutes, `"היתר מלא"` is always allowed, and `"היתר עם הגבלת משך"` accepts only a value **greater than X** and up to 120 – a permit that is not more generous than its restriction permits nothing. A full restriction puts no bound on the permit's duration. It works like the dates: a short explanation next to the field, an error on save, and the same check on the server (400 `numbDurationLimit`). Updating the restriction itself is not checked against its permits – also like the dates.
 - On `GET`, the permit includes `sourceRestriction: SourceRestrictionSummaryDto` (resolved via SQL `JOIN` to `AVIV_RESTRICTION_NUMBER` + `AVIV_INSTITUTES_RESTRICTION_NUMBER`) for display ([OQ-11](../../pending-decisions.md#oq-11)); its `existingTraineePermits` are filled in the lookup only.
+- **The summary carries the restriction's own conditions** (2026-12-23; `SourceRestrictionSummaryDto extends PermittedCallConditionsDto`): `numbDurationLimit` and the restriction's permit window (`numbDayOfWeekList`, `timePermitStart` / `timePermitEnd`, `idntDeviceList`). They are shown wherever the restriction is shown to the user who writes the permit, and the duration is the floor above. A general restriction from "חוסאם" has no duration and no window – `null` and empty lists – so it is always a full restriction.
 - Type, number and restriction cannot be changed after creation; an update sends `idntPrevious` only, and the server takes them from the previous record.
 - When a trainee's number restriction is updated, the server creates a new parent row and **re-points the trainee's active permits to it** (server decision D-1), so the permits stay attached to the restriction's current version.
 
@@ -54,17 +56,30 @@ The scope is a display derivation (2026-11-09): the server returns `sourceRestri
 
 ### 2.6 Interpretation
 
-**Restriction** – same as the trainee restriction ([03 overview §2.3](../03-trainee-restriction/03_trainee_restriction_overview.md#23-interpretation-table)), but for calls to this number only.
+The fields are the same in a restriction and in a permit – days, hours, devices – and combine the same way: AND across fields, "any of them" inside a field ([03 overview §2.1](../03-trainee-restriction/03_trainee_restriction_overview.md#21-the-principle), decided 2026-12-15). Hours are both set or both empty; the end must be after the start on the same day ([OQ-13](../../pending-decisions.md#oq-13)). The hours apply on each of the chosen days.
 
-**Permit** – calls to the number during the permit's dates (outside the permit, the restriction applies):
+**Restriction** – the same model as the trainee restriction ([03 overview §2.3](../03-trainee-restriction/03_trainee_restriction_overview.md#23-interpretation-table)), with hours as well, and for calls to this number only. The fields define the **one window in which the restriction does not apply**:
 
-| Type | Permitted hours | Permitted devices | Result |
-|---|---|---|---|
-| Full permit | – | – | Open all day, from any device, no duration cap |
-| Full permit | 16:00–19:00 | – | Open only 16:00–19:00 |
-| Full permit | – | Device A | Open only from device A, all day |
-| Duration (15) | – | – | Open all day, up to 15 minutes per call |
-| Duration (15) | 16:00–19:00 | Device A | Open only 16:00–19:00 from device A, up to 15 minutes per call |
+| Type | Days | Hours | Devices | Result, for calls to the number |
+|---|---|---|---|---|
+| Full | – | – | – | Blocked |
+| Full | – | 16:00–18:00 | – | Allowed 16:00–18:00, on every day, from any device. Blocked the rest of the day |
+| Full | Friday | 16:00–18:00 | Device A | Allowed only on Fridays 16:00–18:00 from device A. Blocked at any other time or from any other device |
+| Duration (10) | – | – | – | Allowed, up to 10 minutes per call |
+| Duration (10) | – | – | Device A | From device A – no duration cap. From every other device – up to 10 minutes per call |
+| Duration (10) | Friday | 16:00–18:00 | Device A | On Fridays 16:00–18:00 from device A – no duration cap. Every other call – up to 10 minutes. Nothing is blocked |
+
+**Permit** – calls to the number during the permit's dates. The fields are the **conditions in which the permit applies**; outside them, and outside the permit's dates, the restriction applies:
+
+| Type | Days | Hours | Devices | Result |
+|---|---|---|---|---|
+| Full permit | – | – | – | Open on every day, all day, from any device, no duration cap |
+| Full permit | – | 16:00–19:00 | – | Open only 16:00–19:00, on every day |
+| Full permit | Friday | – | Device A | Open only on Fridays from device A, all day |
+| Duration (15) | – | – | – | Open, up to 15 minutes per call |
+| Duration (15) | Friday | 16:00–19:00 | Device A | Open only on Fridays 16:00–19:00 from device A, up to 15 minutes per call |
+
+A permit with a duration on a duration restriction must be longer than the restriction (§2.3).
 
 ### 2.7 Which restrictions the permit lookup returns
 
@@ -90,11 +105,14 @@ Active while `dateEnd >= today`, else ended ([OQ-01](../../pending-decisions.md#
 |---|---|
 | Type label – restriction | `"הגבלה מלאה"` or `"הגבלת משך שיחה - עד X דק׳"` |
 | Type label – permit | `"היתר מלא"` or `"היתר עם הגבלת משך - עד X דק׳"` |
-| Hours / devices – restriction | Same "open by default" rule as [03 overview §3.2](../03-trainee-restriction/03_trainee_restriction_overview.md#32-open-by-default-rule) |
-| Hours / devices – permit | Always open by default: unset hours → `"כל היום"`, unset devices → `"כל המכשירים"` |
+| Days / hours / devices – restriction | Same "open by default" rule as [03 overview §3.2](../03-trainee-restriction/03_trainee_restriction_overview.md#32-open-by-default-rule), in both restriction types: `"לא הוגדרו"` while nothing in the window is set, "כל…" once another field is set |
+| Days / hours / devices – permit | Always open by default: unset days → `"כל הימים"`, unset hours → `"כל היום"`, unset devices → `"כל המכשירים"` |
+| Permit window line | One line, [03 overview §3.3](../03-trainee-restriction/03_trainee_restriction_overview.md#33-permit-window-line): days if any; hours – the range, or `"כל היום"` when open by default; devices if any. A restriction with no window → `"לא הוגדר"` **(proposed)**; a permit with no conditions → `"כל היום"` |
 | Scope label | §2.2 |
-| "On restriction" | `"{scope label} · {DD/MM/YY-DD/MM/YY}"` |
-| Existing-permit summary | Parts joined with `" · "`: hours `"HH:mm-HH:mm"` or `"כל היום"`; then devices (1 → label, more → `"{n} מכשירים"`) if any; then `"עד X דק׳"` if any. Several permits joined with `"; "` |
+| Source restriction type | The type label of the restriction a permit relies on, from its `numbDurationLimit`: `"הגבלה מלאה"` or `"הגבלת משך שיחה - עד X דק׳"`. Always shown (a general restriction is always full) |
+| Source restriction window | Only when the restriction has a permit window: `"היתר בתוך ההגבלה: {its permit window line}"` |
+| "On restriction" | `"{scope label} · {DD/MM/YY-DD/MM/YY}"`, and under it, each on its own line, the source restriction type and – when there is one – the source restriction window |
+| Existing-permit summary | The permit's window line, then `"עד X דק׳"` if any, joined with `" · "` – e.g. `"שישי · 16:00-19:00 · עד 15 דק׳"`, `"כל היום · {device}"`. Several permits joined with `"; "` |
 
 ---
 
@@ -106,10 +124,12 @@ Active while `dateEnd >= today`, else ended ([OQ-01](../../pending-decisions.md#
 | `POST PhoneExceptions/LookupPhoneRestrictionsForPermit` | `LookupPhoneRestrictionsForPermitRequest` (`idntTrainee`, `idntInstitution`, `phoneNumberList: [phone]`) | `LookupPhoneRestrictionsForPermitResponse` (`results[]` per number, with the normalized `textPhoneNumber` and `activeRestrictions`: the not-ended national, institute and trainee restrictions for the phone + the trainee's existing permits) | Form, permit search (no lookup is needed in restriction mode) |
 | `POST PhoneExceptions/CreateTraineePhoneRestriction` | `CreateTraineePhoneRestrictionRequest` (`idntTraineeList`, `phoneNumberList`, the dates, conditions, `textRestrictionReason`, `codeRestrictionReason`, approval) | `CreateTraineePhoneRestrictionResponse` (`createdIds` – one record per trainee × number) | Form, create restriction |
 | `PUT PhoneExceptions/UpdateTraineePhoneRestriction` | `UpdateTraineePhoneRestrictionRequest` (`idntPrevious` + the restriction fields) | `UpdateTraineePhoneRestrictionResponse` (deactivates the previous version, re-points its permits, returns the new id). 409 when the previous record was replaced or has ended | Form, edit restriction |
-| `POST PhoneExceptions/CreateTraineePhonePermit` | `CreateTraineePhonePermitRequest` (`idntTraineeList`, `idntInstitution`, `idntAvivRestrictionNumber`, the dates, conditions, `textPermitReason`, `codePermitReason`, approval) | `CreateTraineePhonePermitResponse`. 409 when the restriction is not active or does not apply; 400 `datePermitStart` when the dates fall outside it | Form, create permit |
-| `PUT PhoneExceptions/UpdateTraineePhonePermit` | `UpdateTraineePhonePermitRequest` (`idntPrevious` + the permit fields) | `UpdateTraineePhonePermitResponse` (deactivates the previous permit, returns the new id). 409 when the permit was replaced or has ended, or its restriction has ended | Form, edit permit |
+| `POST PhoneExceptions/CreateTraineePhonePermit` | `CreateTraineePhonePermitRequest` (`idntTraineeList`, `idntInstitution`, `idntAvivRestrictionNumber`, the dates, conditions, `textPermitReason`, `codePermitReason`, approval) | `CreateTraineePhonePermitResponse`. 409 when the restriction is not active or does not apply; 400 `datePermitStart` when the dates fall outside it; 400 `numbDurationLimit` when the permit's duration is not longer than a duration restriction's | Form, create permit |
+| `PUT PhoneExceptions/UpdateTraineePhonePermit` | `UpdateTraineePhonePermitRequest` (`idntPrevious` + the permit fields) | `UpdateTraineePhonePermitResponse` (deactivates the previous permit, returns the new id). 409 when the permit was replaced or has ended, or its restriction has ended; the same two 400s as on create | Form, edit permit |
 
 The actions are those of `PhoneExceptionsController` (`service-layer/`, 2026-11-09); the contract is `phone-exceptions.schema.ts`.
+
+**Service aligned with the client (2026-12-23):** `numbDayOfWeekList` in every conditions object, the restriction's conditions inside `SourceRestrictionSummaryDto` (in the lookup and in the records), and the 400 `numbDurationLimit` for a permit's duration are in the client contract, in the mock, and in the service and the procedures (section W of `service-layer/docs/number-restrictions/decisions.md`). The server side has not been run against a database yet ([pending-decisions](../../pending-decisions.md)).
 
 ---
 
@@ -120,5 +140,9 @@ The actions are those of `PhoneExceptionsController` (`service-layer/`, 2026-11-
 | `0508881122` | 2 results: `"הגבלה ארצית"` and `"הגבלת פנימייה – הדר"` (an "אורות" restriction exists but is excluded). The national one has an existing permit: `"16:00-19:00 · עד 15 דק׳"` |
 | `0524443322` | 1 result: `"הגבלת פנימייה – הדר"` – auto-selected |
 | `039998877` | 1 result: `"הגבלה ארצית"` – auto-selected, with an existing permit: `"כל היום · טלפון משרד הפנימייה"` |
-| `0526667788` | 1 result: `"הגבלה לחניך"` (from a restriction record of this trainee) – auto-selected |
+| `0526667788` | 1 result: `"הגבלה לחניך"` (from a restriction record of this trainee), type `"הגבלה מלאה"` – auto-selected |
+| `0537778899` | 1 result: `"הגבלה לחניך"`, type `"הגבלת משך שיחה - עד 10 דק׳"`, with the line `"היתר בתוך ההגבלה: שישי"` – auto-selected. A permit with a duration on it must be longer than 10 minutes (added 2026-12-23, for the duration floor of §2.3) |
+| `0523334455` | 1 result: `"הגבלה לחניך"` that starts in the future, type `"הגבלה מלאה"`, with a window of days, hours and two devices |
 | `0549990000` | 0 results – its national restriction has ended |
+
+Every general restriction shows the type `"הגבלה מלאה"` and no window line.

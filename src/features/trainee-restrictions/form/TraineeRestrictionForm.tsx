@@ -1,4 +1,5 @@
 import CallDetailsBlock from "@/features/records/form/call-conditions/CallDetailsBlock";
+import { PERMIT_WINDOW_FIELDS } from "@/features/records/form/call-conditions/callConditionsLogic";
 import PermittedConditionsBlock from "@/features/records/form/call-conditions/PermittedConditionsBlock";
 import DecisionBlock from "@/features/records/form/decision/DecisionBlock";
 import type { AsyncResource } from "@/shared/hooks/useAsyncResource";
@@ -16,7 +17,7 @@ const TEXTS = TRAINEE_RESTRICTIONS_TEXTS.form;
 const RULE_KIND = "restriction";
 
 const DETAILS_FIELD_IDS = { dates: RESTRICTION_FIELD_IDS.dates, duration: RESTRICTION_FIELD_IDS.duration };
-const CONDITIONS_FIELD_IDS = { hours: RESTRICTION_FIELD_IDS.hours, devices: RESTRICTION_FIELD_IDS.devices };
+const CONDITIONS_FIELD_IDS = { days: RESTRICTION_FIELD_IDS.days, devices: RESTRICTION_FIELD_IDS.devices };
 const DECISION_FIELD_IDS = {
   reason: RESTRICTION_FIELD_IDS.reason,
   details: RESTRICTION_FIELD_IDS.details,
@@ -53,15 +54,15 @@ export default function TraineeRestrictionForm({ form, devices, wings, reasons }
       <PermittedConditionsBlock
         title={TEXTS.conditionsBlock.title}
         ruleKind={RULE_KIND}
+        windowFields={PERMIT_WINDOW_FIELDS.traineeRestriction}
         values={values}
-        errors={{ hours: errors.hours, devices: errors.devices }}
+        errors={{ days: errors.days, devices: errors.devices }}
         openConditions={form.openConditions}
         onToggleCondition={form.toggleCondition}
         devices={devices}
         wings={wings}
         fieldIds={CONDITIONS_FIELD_IDS}
-        onStartTimeChange={form.changeStartTime}
-        onEndTimeChange={form.changeEndTime}
+        onWeekDaysChange={form.changeWeekDays}
         onDeviceIdsChange={form.changeDeviceIds}
       />
       <DecisionBlock

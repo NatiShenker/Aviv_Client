@@ -24,6 +24,7 @@ public static class PhoneExceptionsRequestFields
     public const string DatePermitStart = "datePermitStart";
     public const string DatePermitEnd = "datePermitEnd";
     public const string NumbDurationLimit = "numbDurationLimit";
+    public const string NumbDayOfWeekList = "numbDayOfWeekList";
     public const string TimePermitStart = "timePermitStart";
     public const string TimePermitEnd = "timePermitEnd";
     public const string IdntDeviceList = "idntDeviceList";

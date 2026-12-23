@@ -18,6 +18,7 @@ public static class TraineeRestrictionsRequestFields
     public const string DateRestrictionStart = "dateRestrictionStart";
     public const string DateRestrictionEnd = "dateRestrictionEnd";
     public const string NumbDurationLimit = "numbDurationLimit";
+    public const string NumbDayOfWeekList = "numbDayOfWeekList";
     public const string TimePermitStart = "timePermitStart";
     public const string TimePermitEnd = "timePermitEnd";
     public const string IdntDeviceList = "idntDeviceList";

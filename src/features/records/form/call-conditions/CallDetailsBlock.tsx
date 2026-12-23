@@ -15,6 +15,8 @@ interface CallDetailsBlockProps {
   errors: { dates?: string; duration?: string };
   /** בלי גבולות - לתאריך ההתחלה אין מינימום (OQ-14), ותאריך הסיום לא לפני תאריך ההתחלה */
   dateBounds?: DateBounds | null;
+  /** בהיתר על הגבלת משך: המשך של ההיתר חייב להיות ארוך ממשך ההגבלה. בלעדיו אין רצפה */
+  durationFloorMinutes?: number | null;
   /** מזהי השדות, כדי שהטופס יוכל להעביר פוקוס לשדה עם שגיאה */
   fieldIds: { dates: string; duration: string };
   onStartDateChange: (startDate: string) => void;
@@ -35,6 +37,7 @@ export default function CallDetailsBlock({
   touchedDates,
   errors,
   dateBounds,
+  durationFloorMinutes,
   fieldIds,
   onStartDateChange,
   onEndDateChange,
@@ -50,6 +53,7 @@ export default function CallDetailsBlock({
         durationText={values.durationText}
         onDurationTextChange={onDurationTextChange}
         durationError={errors.duration}
+        durationFloorMinutes={durationFloorMinutes}
         durationInputId={fieldIds.duration}
       />
 

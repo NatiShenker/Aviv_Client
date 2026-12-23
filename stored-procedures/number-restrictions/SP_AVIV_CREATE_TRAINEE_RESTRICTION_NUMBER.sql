@@ -11,8 +11,9 @@ GO
 -- Author:        Aviv service
 -- Create date:   07-11-26
 -- Description:   יצירת "הגבלה למספר" לחניכים: רשומה לכל זוג חניך × מספר (P-12), בטרנזקציה אחת – הכול או כלום.
---                לכל זוג: שורת אב ב-AVIV_RESTRICTION_NUMBER (scope חניך), שורת חניך ב-AVIV_TRAINEE_RESTRICTION_NUMBER,
---                וכשיש תנאים (משך / שעות / מכשירים) שורת תנאים צמודה ב-AVIV_PERMITS_FOR_RESTRICTION ומכשיריה (D-2).
+--                לכל זוג: שורת אב ב-AVIV_RESTRICTION_NUMBER (scope חניך) עם משך ההגבלה (W-3), שורת חניך
+--                ב-AVIV_TRAINEE_RESTRICTION_NUMBER, וכשהוגדר חלון היתר בתוך ההגבלה (W-1: ימים / שעות / מכשירים) שורת
+--                היתר צמודה ב-AVIV_PERMITS_FOR_RESTRICTION עם מכשיריה וימיה (D-2, W-4).
 --                התוצאה: המזהים שנוצרו בשורת החניך (A-14). 02-architecture.md §10.
 -- =============================================
 CREATE OR ALTER PROCEDURE [dbo].[SP_AVIV_CREATE_TRAINEE_RESTRICTION_NUMBER]
@@ -20,10 +21,11 @@ CREATE OR ALTER PROCEDURE [dbo].[SP_AVIV_CREATE_TRAINEE_RESTRICTION_NUMBER]
     @PHONE_NUMBER_LIST          VARCHAR(500),             -- A-9: מספרים מנורמלים מופרדים בפסיק
     @DATE_RESTRICTION_START     DATETIME,
     @DATE_RESTRICTION_END       DATETIME,
-    @NUMB_DURATION_LIMIT        INT = NULL,               -- NULL = הגבלה מלאה
+    @NUMB_DURATION_LIMIT        INT = NULL,               -- NULL = הגבלה מלאה; W-3: נשמר על שורת האב
     @TIME_PERMIT_START          DATETIME = NULL,          -- A-8: שעה על תאריך הבסיס 1900-01-01
     @TIME_PERMIT_END            DATETIME = NULL,
     @IDNT_DEVICE_LIST           dbo.INT_TABLE READONLY,
+    @NUMB_DAY_OF_WEEK_LIST      dbo.INT_TABLE READONLY,   -- W-2: ימי השבוע של החלון, 1 = ראשון עד 7 = שבת; ריק = כל הימים
     @TEXT_RESTRICTION_REASON    VARCHAR(1000),            -- D-6: הפירוט החופשי; varchar כמו העמודה (P-9), אורך לפי I-14
     @CODE_RESTRICTION_REASON    INT = NULL,               -- I-23, Q-12: קוד הסיבה מהרשימה – מתקבל ולא נכתב עד שה-DBA יוסיף את העמודה CODE_RESTRICTION_REASON
     @IDNT_USER_APPROVAL         INT,
@@ -38,7 +40,7 @@ BEGIN
     -- ===========================================
     -- מחיקת טבלאות זמניות
     -- ===========================================
-    DROP TABLE IF EXISTS #Numbers, #Devices, #Pairs;
+    DROP TABLE IF EXISTS #Numbers, #Devices, #Days, #Pairs;
 
     -- ===========================================
     -- משתנים
@@ -70,15 +72,22 @@ BEGIN
     SELECT  DISTINCT DEVICE_LIST.IDNT_GENERAL
     FROM    @IDNT_DEVICE_LIST AS DEVICE_LIST;
 
+    CREATE TABLE #Days (NumbDayOfWeek INT PRIMARY KEY);   -- W-7: כפילויות ימים נמנעות כאן; הטווח 1–7 נבדק בסרביס (D-18)
+
+    INSERT INTO #Days (NumbDayOfWeek)
+    SELECT  DISTINCT DAY_LIST.IDNT_GENERAL
+    FROM    @NUMB_DAY_OF_WEEK_LIST AS DAY_LIST;
+
     -- D-18: שדות חובה
     IF NOT EXISTS (SELECT 1 FROM @IDNT_TRAINEE_LIST) THROW 50400, 'idntTraineeList', 1;
     IF NOT EXISTS (SELECT 1 FROM #Numbers)           THROW 50400, 'phoneNumberList', 1;
 
-    -- D-2: שורת תנאים נוצרת רק כשיש מה לשים בה
+    -- W-4: השורה הצמודה היא חלון ההיתר, ולכן היא נוצרת רק כשהוגדר בו משהו – שעות, מכשירים או ימים.
+    -- המשך לבדו יושב על שורת האב (W-3) ואינו יוצר אותה: שורה ריקה הייתה נקראת "חלון בלי תנאים"
     SET @HasConditions = CASE
-                             WHEN @NUMB_DURATION_LIMIT IS NOT NULL
-                               OR @TIME_PERMIT_START IS NOT NULL
-                               OR EXISTS (SELECT 1 FROM #Devices) THEN 1
+                             WHEN @TIME_PERMIT_START IS NOT NULL
+                               OR EXISTS (SELECT 1 FROM #Devices)
+                               OR EXISTS (SELECT 1 FROM #Days) THEN 1
                              ELSE 0
                          END;
 
@@ -155,13 +164,13 @@ BEGIN
         FROM    #Pairs
         WHERE   Seq = @Seq;
 
-        -- שורת האב: המספר, התאריכים, הפירוט והאישור
+        -- שורת האב: המספר, התאריכים, המשך (W-3), הפירוט והאישור
         INSERT INTO dbo.AVIV_RESTRICTION_NUMBER
                 (IDNT_AVIV_LIST_PHONE_NUMBER, CODE_RESTRICTION_SCOPE, DATE_RESTRICTION_START, DATE_RESTRICTION_END,
-                 TEXT_RESTRICTION_REASON, IDNT_APPROVED_FILE, IDNT_USER_APPROVAL,
+                 NUMB_DURATION_LIMIT, TEXT_RESTRICTION_REASON, IDNT_APPROVED_FILE, IDNT_USER_APPROVAL,
                  DATE_CREATED, DATE_UPDATED, LOGI_ACTIVE, IDNT_USER_UPDATE, LAST_REQUEST_UID)
         VALUES  (@PhoneNumberId, @ScopeTrainee, @DATE_RESTRICTION_START, @DATE_RESTRICTION_END,
-                 @TEXT_RESTRICTION_REASON, @FileId, @IDNT_USER_APPROVAL,
+                 @NUMB_DURATION_LIMIT, @TEXT_RESTRICTION_REASON, @FileId, @IDNT_USER_APPROVAL,
                  @Now, @Now, 1, @IDNT_USER, @REQUEST_UID);
 
         SET @RestrictionNumberId = SCOPE_IDENTITY();
@@ -175,15 +184,16 @@ BEGIN
 
         SET @TraineeRestrictionNumberId = SCOPE_IDENTITY();
 
-        -- שורת התנאים הצמודה ומכשיריה (D-2, D-3; I-2: תאריכי ההגבלה מועתקים אליה; P-3: בלי פירוט ואישור)
+        -- חלון ההיתר: שורת היתר צמודה, מכשיריה וימיה (D-2, D-3; I-2: תאריכי ההגבלה מועתקים אליה; P-3: בלי פירוט ואישור).
+        -- W-3: בלי NUMB_DURATION_LIMIT – המשך על שורת האב, והשורה הצמודה מחזיקה רק את החלון
         IF @HasConditions = 1
         BEGIN
             INSERT INTO dbo.AVIV_PERMITS_FOR_RESTRICTION
                     (IDNT_AVIV_RESTRICTION_TABLE, CODE_RESTRICTION_TYPE, IDNT_TRAINEE, LOGI_RESTRICTION_INLINE_PERMIT,
-                     DATE_PERMIT_START, DATE_PERMIT_END, TIME_PERMIT_START, TIME_PERMIT_END, NUMB_DURATION_LIMIT,
+                     DATE_PERMIT_START, DATE_PERMIT_END, TIME_PERMIT_START, TIME_PERMIT_END,
                      DATE_CREATED, DATE_UPDATED, LOGI_ACTIVE, IDNT_USER_UPDATE, LAST_REQUEST_UID)
             VALUES  (@RestrictionNumberId, @RestrictionTypeNumber, @TraineeId, 1,
-                     @DATE_RESTRICTION_START, @DATE_RESTRICTION_END, @TIME_PERMIT_START, @TIME_PERMIT_END, @NUMB_DURATION_LIMIT,
+                     @DATE_RESTRICTION_START, @DATE_RESTRICTION_END, @TIME_PERMIT_START, @TIME_PERMIT_END,
                      @Now, @Now, 1, @IDNT_USER, @REQUEST_UID);
 
             SET @InlineConditionsId = SCOPE_IDENTITY();
@@ -194,6 +204,14 @@ BEGIN
             SELECT  @InlineConditionsId, DEVICES.DeviceId,
                     @Now, @Now, 1, @IDNT_USER, @REQUEST_UID
             FROM    #Devices AS DEVICES;
+
+            -- W-2: הימים נכתבים כמו המכשירים – שורה לכל יום, תלויה בשורת ההיתר הצמודה
+            INSERT INTO dbo.AVIV_PERMITS_DAY
+                    (IDNT_AVIV_PERMITS_FOR_RESTRICTION, NUMB_DAY_OF_WEEK,
+                     DATE_CREATED, DATE_UPDATED, LOGI_ACTIVE, IDNT_USER_UPDATE, LAST_REQUEST_UID)
+            SELECT  @InlineConditionsId, DAYS.NumbDayOfWeek,
+                    @Now, @Now, 1, @IDNT_USER, @REQUEST_UID
+            FROM    #Days AS DAYS;
         END
 
         UPDATE  #Pairs

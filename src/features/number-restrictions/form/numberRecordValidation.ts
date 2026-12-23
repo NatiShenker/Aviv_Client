@@ -9,6 +9,7 @@ import { NUMBER_RESTRICTIONS_TEXTS } from "../numberRestrictionsTexts";
 import {
   closeRestrictionPicker,
   permitDateBounds,
+  permitDurationFloor,
   type NumberRecordErrorSlot,
   type NumberRecordFormErrors,
   type NumberRecordFormState,
@@ -56,12 +57,15 @@ function validatePermitLookup(state: NumberRecordFormState): NumberRecordFormErr
   return null;
 }
 
-/** הכללים של §5 שחלים על כל רשומה: תאריכים, משך, שעות, ו"סיבות ואישורים" */
+/**
+ * הכללים של §5 שחלים על כל רשומה: תאריכים, משך, שעות, ו"סיבות ואישורים". בהיתר, התאריכים בתוך תקופת ההגבלה,
+ * והמשך ארוך ממשך ההגבלה כשהיא הגבלת משך
+ */
 function validateRecordRules(state: NumberRecordFormState): NumberRecordFormErrors {
   const { values } = state;
   return removeEmptyErrors<NumberRecordErrorSlot>({
     dates: validateDateRange(values) ?? validatePermitDatesInsideRestriction(state),
-    duration: validateDuration(values),
+    duration: validateDuration(values, permitDurationFloor(state)),
     hours: validateHours(values),
     ...validateDecision(values),
   });

@@ -41,6 +41,7 @@ import {
   SERVER_FIELDS,
   checkApproval,
   checkConditions,
+  normalizeDayOfWeekList,
   normalizeDistinctPhoneNumbers,
   requireDateRange,
   requireIdList,
@@ -154,6 +155,7 @@ function currentPermitsOn(idntTrainee: number, idntAvivRestrictionNumber: number
       numbDurationLimit: permit.numbDurationLimit,
       timePermitStart: permit.timePermitStart,
       timePermitEnd: permit.timePermitEnd,
+      numbDayOfWeekList: permit.numbDayOfWeekList,
       idntDeviceList: permit.idntDeviceList,
     }));
 }
@@ -231,12 +233,12 @@ export function handleCreateTraineePhonePermit(request: MockRequest): CreateTrai
       checkPermitFields(input),
   );
 
-  // הבדיקות של הפרוצדורה: ההגבלה פעילה ולא הסתיימה, חלה על החניכים (409), והתאריכים בתוכה (400)
+  // הבדיקות של הפרוצדורה: ההגבלה פעילה ולא הסתיימה, חלה על החניכים (409), והתאריכים והמשך מתאימים לה (400)
   const sourceRestriction = findSourceRestriction(input.idntAvivRestrictionNumber);
   if (!sourceRestriction || !appliesToTrainees(sourceRestriction, input.idntTraineeList, input.idntInstitution)) {
     throwConflictError(SERVER_FIELDS.idntAvivRestrictionNumber);
   }
-  throwIfInvalid(checkPermitDatesInsideRestriction(input, sourceRestriction));
+  throwIfInvalid(checkPermitAgainstRestriction(input, sourceRestriction));
 
   const fileId = allocateFileId();
   const records = input.idntTraineeList.map((idntTrainee) => {
@@ -254,12 +256,12 @@ export function handleUpdateTraineePhonePermit(request: MockRequest): UpdateTrai
   // תפיסת ההיתר הקודם (409 idntPrevious); ההגבלה והחניך נלקחים ממנו ולא מהבקשה (D-1)
   const previous = findReplaceableRecord(allPermits(), input.idntPrevious);
 
-  // B-3: הגבלה שהסתיימה (או הוחלפה בלי הצבעה מחדש) - 409; התאריכים בתוך ההגבלה - 400
+  // B-3: הגבלה שהסתיימה (או הוחלפה בלי הצבעה מחדש) - 409; התאריכים בתוך ההגבלה והמשך ארוך ממנה - 400
   const sourceRestriction = findSourceRestriction(previous.idntAvivRestrictionNumber);
   if (!sourceRestriction) {
     throwConflictError(SERVER_FIELDS.idntAvivRestrictionNumber);
   }
-  throwIfInvalid(checkPermitDatesInsideRestriction(input, sourceRestriction));
+  throwIfInvalid(checkPermitAgainstRestriction(input, sourceRestriction));
 
   previous.isActive = false;
   const record = buildPermitRecord(input, {
@@ -295,6 +297,17 @@ function appliesToTrainees(
   return isLinkedToInstitute(sourceRestriction.institutes, idntInstitution);
 }
 
+/** מה שההיתר חייב לקיים מול ההגבלה שעליה הוא יושב (ספק 04 §2.3): התאריכים, ואחריהם המשך */
+function checkPermitAgainstRestriction(
+  input: PhonePermitSaveFields,
+  sourceRestriction: SourceRestrictionSummaryDto,
+): FailedField {
+  return (
+    checkPermitDatesInsideRestriction(input, sourceRestriction) ??
+    checkPermitDurationAboveRestriction(input, sourceRestriction)
+  );
+}
+
 /** ספק 04 §2.3: תאריכי ההיתר בתוך תקופת ההגבלה; השרת מחזיר את השדה datePermitStart */
 function checkPermitDatesInsideRestriction(
   input: { datePermitStart: ISODateString; datePermitEnd: ISODateString },
@@ -303,6 +316,19 @@ function checkPermitDatesInsideRestriction(
   const isInsideRestriction =
     input.datePermitStart >= sourceRestriction.dateStart && input.datePermitEnd <= sourceRestriction.dateEnd;
   return isInsideRestriction ? null : SERVER_FIELDS.datePermitStart;
+}
+
+/**
+ * ספק 04 §2.3: היתר עם משך על הגבלת משך - המשך שלו ארוך ממשך ההגבלה; השרת מחזיר את השדה numbDurationLimit.
+ * "היתר מלא" מותר תמיד, ועל הגבלה מלאה אין רצפה. עדכון של ההגבלה עצמה אינו נבדק מול ההיתרים שעליה, כמו בתאריכים
+ */
+function checkPermitDurationAboveRestriction(
+  input: { numbDurationLimit: number | null },
+  sourceRestriction: SourceRestrictionSummaryDto,
+): FailedField {
+  const restrictionMinutes = sourceRestriction.numbDurationLimit;
+  if (restrictionMinutes === null || input.numbDurationLimit === null) return null;
+  return input.numbDurationLimit > restrictionMinutes ? null : SERVER_FIELDS.numbDurationLimit;
 }
 
 // ── אימות (PhoneExceptionsRequestValidator) ──
@@ -464,12 +490,14 @@ function buildPermitRecord(input: PhonePermitSaveFields, identity: PermitIdentit
   };
 }
 
-// E-8: הרשומה מחזיקה את מזהי המכשירים כפי שנשלחו (אחרי הסרת כפילויות באימות), כמו AVIV_PERMITS_DEVICE
+// E-8: הרשומה מחזיקה את מזהי המכשירים כפי שנשלחו (אחרי הסרת כפילויות באימות), כמו AVIV_PERMITS_DEVICE;
+// הימים נשמרים בלי כפילויות, כמו שהשרת כותב אותם ל-AVIV_PERMITS_DAY
 function conditionsFromInput(input: PhoneRestrictionSaveFields | PhonePermitSaveFields) {
   return {
     numbDurationLimit: input.numbDurationLimit,
     timePermitStart: input.timePermitStart,
     timePermitEnd: input.timePermitEnd,
+    numbDayOfWeekList: normalizeDayOfWeekList(input.numbDayOfWeekList),
     idntDeviceList: input.idntDeviceList,
   };
 }

@@ -30,6 +30,7 @@ export const SERVER_FIELDS = {
   datePermitStart: "datePermitStart",
   datePermitEnd: "datePermitEnd",
   numbDurationLimit: "numbDurationLimit",
+  numbDayOfWeekList: "numbDayOfWeekList",
   timePermitStart: "timePermitStart",
   timePermitEnd: "timePermitEnd",
   idntDeviceList: "idntDeviceList",
@@ -44,6 +45,9 @@ export const SERVER_FIELDS = {
 // הגבולות של השרת: RequestRules.DurationMinutesMin / Max, *Limits.DetailsMaxLength, FilePaths.TextFileMaxLength
 const DURATION_MINUTES_MIN = 1;
 const DURATION_MINUTES_MAX = 120;
+// NUMB_DAY_OF_WEEK: 1 = ראשון עד 7 = שבת
+const DAY_OF_WEEK_MIN = 1;
+const DAY_OF_WEEK_MAX = 7;
 export const DETAILS_MAX_LENGTH = 1000;
 const TEXT_FILE_MAX_LENGTH = 500;
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
@@ -91,6 +95,22 @@ export function requireDurationRange(minutes: number | null | undefined, fieldNa
   return isValid ? null : fieldName;
 }
 
+/**
+ * ימי השבוע (RequestRules.DistinctDaysOfWeek, W-7): רשימה שיכולה להיות ריקה או חסרה (כל הימים), וכל ערך שלם בין 1 ל-7.
+ * כפילויות אינן שגיאה - כמו ברשימות המזהים של השרת, הן מוסרות (normalizeDayOfWeekList)
+ */
+export function validateDayOfWeekList(dayNumbers: number[] | undefined, fieldName: string): FailedField {
+  const areAllInRange = (dayNumbers ?? []).every(
+    (dayNumber) => Number.isInteger(dayNumber) && dayNumber >= DAY_OF_WEEK_MIN && dayNumber <= DAY_OF_WEEK_MAX,
+  );
+  return areAllInRange ? null : fieldName;
+}
+
+/** הימים כפי שהשרת ממשיך איתם וכותב ל-AVIV_PERMITS_DAY: בלי כפילויות, ורשימה חסרה היא ריקה */
+export function normalizeDayOfWeekList(dayNumbers: number[] | undefined): number[] {
+  return [...new Set(dayNumbers ?? [])];
+}
+
 /** שעות: שתיהן ריקות (כל היממה) או שתיהן HH:mm, והסיום אחרי ההתחלה באותו יום (ValidateTimeWindow, OQ-13) */
 export function validateTimeWindow(
   start: TimeString | null | undefined,
@@ -128,10 +148,11 @@ export function normalizeDistinctPhoneNumbers(phoneNumbers: PhoneString[]): Phon
 
 // ── הרכבות משותפות (ValidateConditions, ValidateApproval) ──
 
-/** תנאי השיחה: משך, שעות ומכשירים */
+/** תנאי השיחה: המשך, וחלון ההיתר - ימים, שעות ומכשירים */
 export function checkConditions(input: PermittedCallConditionsInput): FailedField {
   return (
     requireDurationRange(input.numbDurationLimit, SERVER_FIELDS.numbDurationLimit) ??
+    validateDayOfWeekList(input.numbDayOfWeekList, SERVER_FIELDS.numbDayOfWeekList) ??
     validateTimeWindow(
       input.timePermitStart,
       input.timePermitEnd,

@@ -32,6 +32,8 @@ export const NUMBER_RESTRICTIONS_TEXTS = {
     createBasedOn: { permit: "יצירת היתר דומה", restriction: "יצירת הגבלה דומה" },
     /** בשורות ההגבלה שעליה יושב היתר (בבוחר ובכרטיס הנעול), כשאין לה פירוט. מוצע - ממתין לאישור (pending-decisions) */
     noReason: "ללא פירוט",
+    /** בשורות ההגבלה שעליה יושב היתר, כשהוגדר בה חלון היתר - בשם של הבלוק בטופס ההגבלה */
+    sourcePermitWindow: (permitWindow: string) => `היתר בתוך ההגבלה: ${permitWindow}`,
   },
 
   // היקף ההגבלה (ספק 04 overview §2.2)
@@ -50,8 +52,9 @@ export const NUMBER_RESTRICTIONS_TEXTS = {
   details: {
     type: "סוג",
     onRestriction: "חל על הגבלה",
-    hours: "שעות מותרות",
-    devices: "מכשירים מותרים",
+    // חלון ההיתר כשורה אחת: בהגבלה - ההיתר שבתוכה; בהיתר - התנאים שלו, בשם של הבלוק בטופס.
+    // התווית של ההיתר מוצעת - ממתינה לאישור (pending-decisions)
+    permitWindow: { restriction: "היתר", permit: "תנאי ההיתר" },
   },
 
   states: {
@@ -118,8 +121,9 @@ export const NUMBER_RESTRICTIONS_TEXTS = {
       permitDateRangeDescription: "בתוך תקופת ההגבלה",
     },
 
+    // בהגבלה - החלון שבו ההגבלה לא חלה; בהיתר - התנאים שבהם ההיתר חל
     conditionsBlock: {
-      title: "שעות ומכשירים",
+      title: { permit: "תנאי ההיתר", restriction: "היתר בתוך ההגבלה" },
     },
 
     validation: {
