@@ -144,18 +144,20 @@ Each entry: **structure**, **states**, **used in**.
 
 ### 3.9 LimitTypeSelector
 
-- **Structure:** FieldIntro title → stacked RadioGroup (§3.8) with two options, each with its description → DurationField (only when the duration option is selected) → ErrorText for the duration.
+- **Structure:** FieldIntro title → stacked RadioGroup (§3.8) with two options, each with its description → DurationField (only when the duration option is selected) → the duration floor hint, when there is one (below) → ErrorText for the duration.
 - **Configurations:**
 
 | Context | Title | Option 1 (default) | Description 1 | Option 2 | Description 2 |
 |---|---|---|---|---|---|
-| Restriction | `"סוג ההגבלה"` | `"הגבלה מלאה"` | `"השיחות חסומות, למעט השעות והמכשירים שיוגדרו למטה"` (decided 2026-10-21) | `"הגבלת משך שיחה"` | `"השיחות מותרות, עד משך מרבי לכל שיחה"` |
+| Restriction | `"סוג ההגבלה"` | `"הגבלה מלאה"` | `"השיחות חסומות, למעט בהיתר שיוגדר למטה"` (decided 2026-12-15) | `"הגבלת משך שיחה"` | `"כל שיחה מוגבלת במשך, למעט בהיתר שיוגדר למטה"` (decided 2026-12-15) |
 | Permit | `"סוג ההיתר"` | `"היתר מלא"` | `"השיחות מותרות ללא הגבלת משך"` | `"היתר עם הגבלת משך"` | `"השיחות מותרות, עד משך מרבי לכל שיחה"` |
 
+- **The two restriction descriptions name the same thing** (decided 2026-12-15): in both restriction types the block below the details defines the permit window in which the restriction does not apply ([03 overview §2.1](03-trainee-restriction/03_trainee_restriction_overview.md)). The selector does not change that block: switching the type keeps its values and its summaries.
 - **Behavior:**
   - Selecting option 2 shows the DurationField with a fade-in and **moves focus into it** – only when the user changed the selection, not when an existing record opens.
   - Switching back to option 1 hides the field. The typed value is kept while the form is open (it reappears if the user switches again) but is **not saved**: option 1 always saves "no duration".
   - Changing the selection clears the duration error.
+- **Duration floor** (decided 2026-12-15; a number permit on a duration restriction only, [04 form §4.9](04-number-restriction/04_number_restriction_form.md)): the permit's duration must be longer than the restriction's. A hint line (12/15, `text-secondary`, 4px under the DurationField, full width, linked to the field as its description) says so: `"ארוך ממשך ההגבלה: X דק׳"` **(proposed)**. It is the counterpart of the permit's date description `"בתוך תקופת ההגבלה"`; the rule itself is checked on submit.
 - **Used in:** trainee form, number form.
 
 ### 3.10 ConditionAccordion
@@ -167,7 +169,8 @@ Each entry: **structure**, **states**, **used in**.
   - Opens automatically when the form loads with values in it (edit), and when submit finds an error in it.
   - The user can always open and close it. Nothing forces it open.
 - **Accessibility:** `aria-expanded` on the row button.
-- **Used in:** "שעות מותרות" and "מכשירים מותרים" in the trainee and number forms.
+- **Used in:** the rows of the permit window block in the trainee and number forms – `"ימים"`, `"שעות"` (number form only) and `"מכשירים"` (row titles decided 2026-12-15; they were "שעות מותרות" / "מכשירים מותרים").
+- **The permit window block** (decided 2026-12-15): the rows of one block define **one window**. The rows apply together (AND), and several values in one row mean "any of them". A row with no value does not narrow the window. Which rows a form shows is fixed per action – the trainee form has no hours row ([03 form §3.3](03-trainee-restriction/03_trainee_restriction_form.md)); the number form has all three ([04 form §3.5](04-number-restriction/04_number_restriction_form.md)). The block has no hint line under its title, no summary sentence and no result rows. What the window means, and the summary of a row with no value, are in [03 overview §2.1 and §3.2](03-trainee-restriction/03_trainee_restriction_overview.md).
 
 ### 3.11 NativeSelect
 
@@ -176,12 +179,13 @@ Each entry: **structure**, **states**, **used in**.
 
 ### 3.12 NativeMultiSelect
 
-- A closed field that opens a multi-select picker. The closed value is a summary: one device's name, or `"{n} מכשירים"`.
-- **Nothing selected** (decided 2026-10-21): the field shows the same text as the accordion summary (§3.10), by the "open by default" rule ([03 overview §3.2](03-trainee-restriction/03_trainee_restriction_overview.md)) – `"כל המכשירים"` (All devices) when the restriction is open by default, and always in a permit; `"לא הוגדרו"` (Not set) when everything is blocked. The text changes at once when the type or the hours change. While devices are selected but their list has not loaded (or failed), the field stays empty.
+- A closed field that opens a multi-select picker. The closed value is a summary: for devices, one device's name or `"{n} מכשירים"`; for days, the names of the chosen days in week order (§5).
+- **Nothing selected** (decided 2026-10-21): the field shows the same text as the accordion summary (§3.10), by the "open by default" rule ([03 overview §3.2](03-trainee-restriction/03_trainee_restriction_overview.md)) – `"כל המכשירים"` / `"כל הימים"` when another row of the block is set, and always in a permit; `"לא הוגדרו"` (Not set) while nothing in the block is set. The text changes at once when another row changes. While devices are selected but their list has not loaded (or failed), the field stays empty.
 - **Mobile:** `IpsMultiSelectMobile` – the native `select multiple` picker on a real iPhone/iPad, `IpsSelect multiple` elsewhere. **Desktop:** `IpsSelect multiple` ([ui_library.md](../ui_library.md)). Both get the text above as the field's `placeholder`.
-- FieldLabel `"מכשירים"` (Devices, decided 2026-10-21).
-- **Devices are grouped by wing** (native `optgroup` / menu subheaders), in the institute's wing order, because an institute can have many devices. The group heading is `"אגף {name}"`, or just the name for a virtual wing (e.g. `"מיקומים שונים"`). **No `"הכל"` option** – with nothing selected the rule above applies.
-- **Used in:** permitted devices.
+- **Devices:** FieldLabel `"מכשירים"` (Devices, decided 2026-10-21). **Devices are grouped by wing** (native `optgroup` / menu subheaders), in the institute's wing order, because an institute can have many devices. The group heading is `"אגף {name}"`, or just the name for a virtual wing (e.g. `"מיקומים שונים"`).
+- **Days** (decided 2026-12-15 – the same control as the devices): FieldLabel `"ימים"`. Seven options, `"ראשון"` to `"שבת"`, in week order and with no groups. The days are constants in the client (1 = Sunday … 7 = Saturday, the value stored as `NUMB_DAY_OF_WEEK`), not a DECODE table – a closed, fixed set like the restriction type and scope – so the field has no loading or failure state.
+- **No `"הכל"` option** in either – with nothing selected the rule above applies.
+- **Used in:** the days and the devices of the permit window block (§3.10).
 
 ### 3.14 DetailsTextArea
 
@@ -304,7 +308,7 @@ Rules shared by all forms:
 - **Close / cancel** goes back to the list without saving and without confirmation ([OQ-16](../pending-decisions.md#oq-16)).
 - **New record defaults:** start date = today, end date = tomorrow, both shown **muted** until changed. They are real values and are saved as is.
 - **Edit:** all fields load from the record; dates are not muted; accordions that contain values start open.
-- **Create based on an ended record** (decided 2026-10-19): the create route with `?basedOn={record}` (e.g. `/trainee/1/trainee-restriction/new?basedOn=12`; in the number form the record key, `permit-12`). The form opens in create mode with: **what** the record does (type, duration, hours, devices, number, scope, repeat), the **reason** (matched by name when the list arrives) and the **details**. The **dates** are the new-record defaults (today–tomorrow, muted); **approver and file are empty** – a new decision needs a new approval. A source that is not found opens a plain create form. Per-form details are in each form spec.
+- **Create based on an ended record** (decided 2026-10-19): the create route with `?basedOn={record}` (e.g. `/trainee/1/trainee-restriction/new?basedOn=12`; in the number form the record key, `permit-12`). The form opens in create mode with: **what** the record does (type, duration, days, hours, devices, number, scope, repeat), the **reason** (matched by name when the list arrives) and the **details**. The **dates** are the new-record defaults (today–tomorrow, muted); **approver and file are empty** – a new decision needs a new approval. A source that is not found opens a plain create form. Per-form details are in each form spec.
 
 ### 4.3 Reasons & decision block
 
@@ -361,7 +365,7 @@ Decided for desktop phase 2 (2026-10-19). On desktop the history and form screen
   - A date or time that is only partly typed counts as empty, so validation reports it.
   - Decided 2026-10-21:
     - **Details** (the text area): its text starts at the same inner padding as the other fields (the theme's field padding is not added to the text area's own), and it is a fixed 3 rows tall – longer text scrolls inside it.
-    - **An empty select** shows its text in gray – `"בחירת סיבה"`, and in the devices field `"כל המכשירים"` / `"לא הוגדרו"` – as on mobile (§3.11), so it does not read as a chosen value. The filters' `"הכל"` keeps the value color.
+    - **An empty select** shows its text in gray – `"בחירת סיבה"`, and in the days and devices fields `"כל הימים"` / `"כל המכשירים"` / `"לא הוגדרו"` – as on mobile (§3.11), so it does not read as a chosen value. The filters' `"הכל"` keeps the value color.
     - **The phone row:** `"הוספה"` / `"חיפוש"` take the field's height (on desktop the field is 39px and a regular button 44px). Mobile is unchanged.
     - **Required fields** are announced as required (`aria-required`); a select's error or load-failure text is linked to it, so it is read with the field.
     - **The date and time pickers** use MUI's Hebrew texts (`heIL`), so their buttons and calendar are read in Hebrew.
@@ -381,7 +385,9 @@ Decided for desktop phase 2 (2026-10-19). On desktop the history and form screen
 | Time | `HH:mm` (24h) | |
 | Time range | `HH:mm-HH:mm` | LTR |
 | Duration | `"עד X דק׳"` (up to X min, with the Hebrew geresh) | Inside type labels the spaces are non-breaking so the value never wraps |
-| Devices summary | 1 device → its name; more → `"{n} מכשירים"` | Used in accordion summaries and permit summaries |
+| Devices summary | 1 device → its name; more → `"{n} מכשירים"` | Used in accordion summaries and in the permit window line |
+| Days summary | The names of the chosen days in week order (Sunday first), joined with `", "` – e.g. `"ראשון, שלישי"` **(proposed)** | Day names: `"ראשון"`, `"שני"`, `"שלישי"`, `"רביעי"`, `"חמישי"`, `"שישי"`, `"שבת"`. Used in accordion summaries, in the days field and in the permit window line |
+| Permit window line | The parts that are set, in the form's row order – days, hours, devices – joined with `" · "`, e.g. `"שישי · טלפון משרד"` | Rules in [03 overview §3.3](03-trainee-restriction/03_trainee_restriction_overview.md). The hours range is LTR |
 | Phone | As entered, after normalization | Normalization: remove spaces, parentheses and hyphens. Valid: `^0\d{8,9}$` (landline 9 digits, mobile 10). See [OQ-20](../pending-decisions.md#oq-20) |
 
 ---
@@ -405,7 +411,7 @@ In production each lookup item is typed as `LookupItem<number> { id: number; nam
 Full TypeScript contracts live in `common.schema.ts`, `organization.schema.ts`, `trainees.schema.ts`, `trainee-restrictions.schema.ts`, `phone-exceptions.schema.ts`, and `voice-messages.schema.ts` (the last one approximate, drafted in the client – see pending-decisions):
 
 - **Style:** JSON over HTTP to Aviv_Service in `Controller/Action` form (e.g. `Institutions/GetInstitutionsAndWings`), through the internal HTTP client. Queries may use `POST` when they send arrays of IDs. The 03 and 04 actions are the ones of `TraineeRestrictionsController` and `PhoneExceptionsController` (`service-layer/`, 2026-11-09); 05, the devices and the reasons lookups are still placeholder names ([pending-decisions](../pending-decisions.md)).
-- **Field names (2026-11-09):** the DTOs follow the service's DB-style names in camelCase – `idntTraineeList`, `idntTrainee`, `dateStart` / `dateEnd` on records, `dateRestrictionStart` / `datePermitStart` on requests, `numbDurationLimit`, `timePermitStart` / `timePermitEnd`, `idntDeviceList`, `textReason` (details on a record) / `textRestrictionReason` / `textPermitReason` (on requests), `idntUserApproval`, `textFile`, `isEnded`, `isPermit`, `codeRestrictionScope`. *(2026-11-10)* The trainees list: `idntInstitutionList` / `idntWingList` on the request, `idntTrainee`, `numbPersonalNumber`, `textFullName`, `idntInstitution`, `wing`, `location`, `dateRestrictedUntil`, `numbRemainingMinutes`, `flags` on the record; devices: `idntDevice`, `textDeviceName`, `idntWing`, `idntInstitution`; lookups: `codeTableList`, `codeTable`, `codeTableName`, `items`; wings and locations as the service's `WingResponseDto` / `UnifiedLocationDto`. **Response shapes:** the reads built on 2026-11-10 (trainees, devices, lookups) and the locations return the list itself as a bare array, like the existing service actions; the 03 / 04 histories keep `{ records }` / `{ results }` and the saves `{ createdIds }` (recorded difference, `service-layer/docs/trainees-list/decisions.md` L-15). The client keeps its own names only for form values and display derivations.
+- **Field names (2026-11-09):** the DTOs follow the service's DB-style names in camelCase – `idntTraineeList`, `idntTrainee`, `dateStart` / `dateEnd` on records, `dateRestrictionStart` / `datePermitStart` on requests, `numbDurationLimit`, `timePermitStart` / `timePermitEnd`, `numbDayOfWeekList` (added in the client and the mock on 2026-12-23; the service follows in its own stage), `idntDeviceList`, `textReason` (details on a record) / `textRestrictionReason` / `textPermitReason` (on requests), `idntUserApproval`, `textFile`, `isEnded`, `isPermit`, `codeRestrictionScope`. *(2026-11-10)* The trainees list: `idntInstitutionList` / `idntWingList` on the request, `idntTrainee`, `numbPersonalNumber`, `textFullName`, `idntInstitution`, `wing`, `location`, `dateRestrictedUntil`, `numbRemainingMinutes`, `flags` on the record; devices: `idntDevice`, `textDeviceName`, `idntWing`, `idntInstitution`; lookups: `codeTableList`, `codeTable`, `codeTableName`, `items`; wings and locations as the service's `WingResponseDto` / `UnifiedLocationDto`. **Response shapes:** the reads built on 2026-11-10 (trainees, devices, lookups) and the locations return the list itself as a bare array, like the existing service actions; the 03 / 04 histories keep `{ records }` / `{ results }` and the saves `{ createdIds }` (recorded difference, `service-layer/docs/trainees-list/decisions.md` L-15). The client keeps its own names only for form values and display derivations.
 - **IDs:** `number`.
 - **Scalability with Arrays:** `GET`, `Lookup`, and `POST` (create) endpoints accept arrays (`clientIds: number[]`, `instituteIds: number[]`, `idntTraineeList: number[]`, `phoneNumberList: PhoneString[]`, `idntDeviceList: number[]`) where cost is low. `PUT` (update) targets a single record ID (`idntPrevious: number`); the trainee, the number and the source restriction are taken on the server from the previous record, not from the request.
 - **Immutable Updates:** Updating an existing record (`PUT`) sets `LOGI_ACTIVE = 0` on the previous DB record and inserts a new active record (`LOGI_ACTIVE = 1`), returning the new ID(s) in `MutationResultDto` (`createdIds` only).
@@ -428,4 +434,4 @@ Full TypeScript contracts live in `common.schema.ts`, `organization.schema.ts`, 
 | 409 | `CONFLICT` | State changed since the screen loaded: the previous record of an update does not exist, was replaced or has ended (`idntPrevious`), or the restriction a permit relies on is no longer active or does not apply (`idntAvivRestrictionNumber`) |
 | 5xx | `SERVER_ERROR` | Anything else |
 
-The server repeats the structural rules (dates, duration, hours, phone format, required fields) and returns the field name with an **empty text** (server decision C-4, 2026-11-09); the Hebrew messages stay in the client. The client validates everything before sending, so a 400 from the server is a gap between the two sets of rules, and the form shows its generic text for the field: `"הערך שהוזן לא התקבל. יש לבדוק אותו"` **(proposed)**. A 400 for a field with no visible slot (`idntTraineeList`, `idntPrevious`, `idntInstitution`) shows the general save error.
+The server repeats the structural rules (dates, duration, days, hours, phone format, required fields) and returns the field name with an **empty text** (server decision C-4, 2026-11-09); the Hebrew messages stay in the client. The client validates everything before sending, so a 400 from the server is a gap between the two sets of rules, and the form shows its generic text for the field: `"הערך שהוזן לא התקבל. יש לבדוק אותו"` **(proposed)**. A 400 for a field with no visible slot (`idntTraineeList`, `idntPrevious`, `idntInstitution`) shows the general save error.

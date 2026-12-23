@@ -29,6 +29,7 @@ public class PhoneExceptionsRepository(IDataAccess dataAccess) : IPhoneException
 
         List<PhoneRecordRow> records = [];
         List<DeviceRow> devices = [];
+        List<DayRow> days = [];
         List<InstituteRow> institutes = [];
 
         await dataAccess.QueryMultiple(parameters, StoredProcedures.GET_TRAINEE_NUMBER_RESTRICTIONS_AND_PERMITS, DatabaseName, reader =>
@@ -37,10 +38,11 @@ public class PhoneExceptionsRepository(IDataAccess dataAccess) : IPhoneException
             records.AddRange(reader.Read<PhoneRecordRow>());
             records.AddRange(reader.Read<PhoneRecordRow>());
             devices.AddRange(reader.Read<DeviceRow>());
+            days.AddRange(reader.Read<DayRow>());
             institutes.AddRange(reader.Read<InstituteRow>());
         });
 
-        return new TraineePhoneRecordsRowSets(records, devices, institutes);
+        return new TraineePhoneRecordsRowSets(records, devices, days, institutes);
     }
 
     public async Task<RestrictionsForPermitRowSets> GetRestrictionsForPermitAsync(LookupRestrictionsForPermitRequestDto request)
@@ -53,17 +55,20 @@ public class PhoneExceptionsRepository(IDataAccess dataAccess) : IPhoneException
         List<SourceRestrictionRow> restrictions = [];
         List<InstituteRow> institutes = [];
         List<ExistingPermitRow> existingPermits = [];
-        List<DeviceRow> permitDevices = [];
+        List<DeviceRow> devices = [];
+        List<DayRow> days = [];
 
         await dataAccess.QueryMultiple(parameters, StoredProcedures.GET_RESTRICTIONS_FOR_PERMIT, DatabaseName, reader =>
         {
             restrictions.AddRange(reader.Read<SourceRestrictionRow>());
             institutes.AddRange(reader.Read<InstituteRow>());
             existingPermits.AddRange(reader.Read<ExistingPermitRow>());
-            permitDevices.AddRange(reader.Read<DeviceRow>());
+            // W-9: המכשירים והימים של חלונות ההיתר של ההגבלות ושל ההיתרים הקיימים, באותו מפתח (ConditionsRowId)
+            devices.AddRange(reader.Read<DeviceRow>());
+            days.AddRange(reader.Read<DayRow>());
         });
 
-        return new RestrictionsForPermitRowSets(restrictions, institutes, existingPermits, permitDevices);
+        return new RestrictionsForPermitRowSets(restrictions, institutes, existingPermits, devices, days);
     }
 
     // ===========================================
@@ -76,7 +81,7 @@ public class PhoneExceptionsRepository(IDataAccess dataAccess) : IPhoneException
         ProcedureParameters.AddIdList(parameters, "@IDNT_TRAINEE_LIST", request.IdntTraineeList);
         ProcedureParameters.AddPhoneNumberList(parameters, request.PhoneNumberList);
         ProcedureParameters.AddDateRange(parameters, "@DATE_RESTRICTION_START", request.DateRestrictionStart, "@DATE_RESTRICTION_END", request.DateRestrictionEnd);
-        ProcedureParameters.AddConditions(parameters, request.NumbDurationLimit, request.TimePermitStart, request.TimePermitEnd, request.IdntDeviceList);
+        ProcedureParameters.AddConditions(parameters, request.NumbDurationLimit, request.NumbDayOfWeekList, request.TimePermitStart, request.TimePermitEnd, request.IdntDeviceList);
         ProcedureParameters.AddApproval(parameters, "@TEXT_RESTRICTION_REASON", request.TextRestrictionReason, PhoneExceptionsLimits.DetailsMaxLength, "@CODE_RESTRICTION_REASON", request.CodeRestrictionReason, request.IdntUserApproval, request.TextFile);
         ProcedureParameters.AddActingUser(parameters, actingUserId, requestUid);
 
@@ -88,7 +93,7 @@ public class PhoneExceptionsRepository(IDataAccess dataAccess) : IPhoneException
         var parameters = new DynamicParameters();
         parameters.Add("@IDNT_PREVIOUS", request.IdntPrevious, DbType.Int32);
         ProcedureParameters.AddDateRange(parameters, "@DATE_RESTRICTION_START", request.DateRestrictionStart, "@DATE_RESTRICTION_END", request.DateRestrictionEnd);
-        ProcedureParameters.AddConditions(parameters, request.NumbDurationLimit, request.TimePermitStart, request.TimePermitEnd, request.IdntDeviceList);
+        ProcedureParameters.AddConditions(parameters, request.NumbDurationLimit, request.NumbDayOfWeekList, request.TimePermitStart, request.TimePermitEnd, request.IdntDeviceList);
         ProcedureParameters.AddApproval(parameters, "@TEXT_RESTRICTION_REASON", request.TextRestrictionReason, PhoneExceptionsLimits.DetailsMaxLength, "@CODE_RESTRICTION_REASON", request.CodeRestrictionReason, request.IdntUserApproval, request.TextFile);
         ProcedureParameters.AddActingUser(parameters, actingUserId, requestUid);
 
@@ -102,7 +107,7 @@ public class PhoneExceptionsRepository(IDataAccess dataAccess) : IPhoneException
         parameters.Add("@IDNT_INSTITUTION", request.IdntInstitution, DbType.Int32);
         parameters.Add("@IDNT_AVIV_RESTRICTION_NUMBER", request.IdntAvivRestrictionNumber, DbType.Int32);
         ProcedureParameters.AddDateRange(parameters, "@DATE_PERMIT_START", request.DatePermitStart, "@DATE_PERMIT_END", request.DatePermitEnd);
-        ProcedureParameters.AddConditions(parameters, request.NumbDurationLimit, request.TimePermitStart, request.TimePermitEnd, request.IdntDeviceList);
+        ProcedureParameters.AddConditions(parameters, request.NumbDurationLimit, request.NumbDayOfWeekList, request.TimePermitStart, request.TimePermitEnd, request.IdntDeviceList);
         ProcedureParameters.AddApproval(parameters, "@TEXT_PERMIT_REASON", request.TextPermitReason, PhoneExceptionsLimits.DetailsMaxLength, "@CODE_PERMIT_REASON", request.CodePermitReason, request.IdntUserApproval, request.TextFile);
         ProcedureParameters.AddActingUser(parameters, actingUserId, requestUid);
 
@@ -114,7 +119,7 @@ public class PhoneExceptionsRepository(IDataAccess dataAccess) : IPhoneException
         var parameters = new DynamicParameters();
         parameters.Add("@IDNT_PREVIOUS", request.IdntPrevious, DbType.Int32);
         ProcedureParameters.AddDateRange(parameters, "@DATE_PERMIT_START", request.DatePermitStart, "@DATE_PERMIT_END", request.DatePermitEnd);
-        ProcedureParameters.AddConditions(parameters, request.NumbDurationLimit, request.TimePermitStart, request.TimePermitEnd, request.IdntDeviceList);
+        ProcedureParameters.AddConditions(parameters, request.NumbDurationLimit, request.NumbDayOfWeekList, request.TimePermitStart, request.TimePermitEnd, request.IdntDeviceList);
         ProcedureParameters.AddApproval(parameters, "@TEXT_PERMIT_REASON", request.TextPermitReason, PhoneExceptionsLimits.DetailsMaxLength, "@CODE_PERMIT_REASON", request.CodePermitReason, request.IdntUserApproval, request.TextFile);
         ProcedureParameters.AddActingUser(parameters, actingUserId, requestUid);
 

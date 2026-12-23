@@ -2,6 +2,8 @@
 
 Status: batch 4 of phase 3, written 2026-11-09. Everything in `service-layer/` and `stored-procedures/` is carried by hand to the real .NET 8 service and to SSMS; nothing in this repository runs it. This checklist is the order in which to carry it, what to look at after each step, and which open items the run settles. Decisions referenced here (D-n, A-n, P-n, I-n, Q-n, C-n) are in [decisions.md](decisions.md); the design is in [02-architecture.md](02-architecture.md).
 
+Amended 2026-12-23 for the permit window (decisions.md section W): a third schema script (§B.5–B.9), all six procedures re-created (§C), the test script with five result sets per read, Saves 7–8 and Errors 13–15 (§D), and the smoke tests of §F.4.12. Nothing of this was run here either: the C# was compiled against stand-ins for the external packages, and the SQL waits for this checklist.
+
 How to use: work top to bottom, tick each box, and write what you saw next to any box that did not match. Sections A–E are SSMS only. Section F needs the service solution. Section G needs the client with the C-list applied (section G.1).
 
 ---
@@ -73,7 +75,7 @@ FROM   ODSINTERNALDATA..A_LOCATION WHERE CODE_SUG_LOCATION = 3330016;   -- insti
 SELECT TOP (1) IDNT_WORKER, TEXT_FIRST_NAME, TEXT_LAST_NAME FROM ODSINTERNALDATA..A_WORKERS;
 ```
 
-- [ ] **A.8 `dbo.INT_TABLE` has the column `IDNT_GENERAL`** (used by the reference; all six procedures rely on it).
+- [ ] **A.8 `dbo.INT_TABLE` has the column `IDNT_GENERAL`** (used by the reference; all six procedures rely on it – since 2026-12-23 also for the days list, `@NUMB_DAY_OF_WEEK_LIST`).
 - [ ] **A.9 `DECODE` column names.** Section 1 of the DDL script is commented out until the real column list is known. Write the names down for B.3.
 
 ---
@@ -93,11 +95,34 @@ WHERE  COLUMNS.name IN ('CODE_RESTRICTION_SCOPE', 'LOGI_RESTRICTION_INLINE_PERMI
 - [ ] **B.3 Insert the two `DECODE` sets** (`AVIV_RESTRICTION_TYPE` 1–2, `AVIV_RESTRICTION_SCOPE` 1–2) with the column names from A.9, then uncomment or adapt section 1 of the script so that it stays the single source (D-10).
 - [ ] **B.4 Existing rows.** All pre-existing `AVIV_RESTRICTION_NUMBER` rows now carry `CODE_RESTRICTION_SCOPE = 1` (general) and all pre-existing `AVIV_PERMITS_FOR_RESTRICTION` rows carry the flag 0 (user permit). Confirm with the owner of those rows that this reading is right (Q-11).
 
+### The permit-window script (`stored-procedures/schema/03-proposed-schema-changes-permit-window.sql`, added 2026-12-23)
+
+Run it after the 01 and 02 scripts and before section C: the procedures of both features read and write the new table and the new column.
+
+- [ ] **B.5 Count before the run (W-5).** Run the two commented queries at the head of step 3 of the script: `DurationsToMove` (inline rows of number restrictions that carry a duration) and `InlineRowsWithDurationOnly` (active ones with no hours and no devices, which will be deactivated). Write both numbers down. If the Cellcom job has to see the moved rows again, agree with its owner how they are stamped before the run (Q-6).
+- [ ] **B.6 Run the script** on `ZeroThree03`. It is re-runnable; a second run changes nothing. Expected: no errors.
+- [ ] **B.7 Verify the table and the column (W-2, W-3).** Expected: the columns of `AVIV_PERMITS_DAY` with `IDNT_AVIV_PERMITS_DAY` as IDENTITY, and one row for `AVIV_RESTRICTION_NUMBER.NUMB_DURATION_LIMIT`, nullable.
+
+```sql
+SELECT OBJECT_NAME(object_id) AS table_name, column_id, name, is_nullable, is_identity
+FROM   sys.columns
+WHERE  object_id = OBJECT_ID('dbo.AVIV_PERMITS_DAY')
+   OR  (object_id = OBJECT_ID('dbo.AVIV_RESTRICTION_NUMBER') AND name = 'NUMB_DURATION_LIMIT')
+ORDER BY table_name, column_id;
+```
+
+- [ ] **B.8 Generic columns of the new table (WQ-4).** Run the first commented query of step 4 of the script and compare `AVIV_PERMITS_DAY` with `AVIV_PERMITS_DEVICE`. If the DBA created the table in another way, the seven columns the procedures use must exist – `IDNT_AVIV_PERMITS_FOR_RESTRICTION`, `NUMB_DAY_OF_WEEK`, `DATE_CREATED`, `DATE_UPDATED`, `LOGI_ACTIVE`, `IDNT_USER_UPDATE`, `LAST_REQUEST_UID` – and any other `NOT NULL` column needs a default.
+- [ ] **B.9 Verify the data move (W-5).** Run the second commented query of step 4: expected 0 (no inline row of a number restriction carries a duration). On the first run the query below returns the `DurationsToMove` of B.5 (one inline row per restriction version).
+
+```sql
+SELECT COUNT(*) AS ParentsWithDuration FROM dbo.AVIV_RESTRICTION_NUMBER WHERE NUMB_DURATION_LIMIT IS NOT NULL;
+```
+
 ---
 
 ## C. Create the six procedures (`stored-procedures/number-restrictions/`)
 
-Each file starts with `USE [ZeroThree03]` and uses `CREATE OR ALTER`, so the order does not matter and re-running is safe. If A.2 found different collations, apply the `COLLATE DATABASE_DEFAULT` change first.
+Each file starts with `USE [ZeroThree03]` and uses `CREATE OR ALTER`, so the order does not matter and re-running is safe. If A.2 found different collations, apply the `COLLATE DATABASE_DEFAULT` change first. *(2026-12-23)* All six changed for the permit window: re-create every one of them, after §B.5–B.9.
 
 - [ ] **C.1** `SP_AVIV_GET_TRAINEE_NUMBER_RESTRICTIONS_AND_PERMITS.sql`
 - [ ] **C.2** `SP_AVIV_GET_RESTRICTIONS_FOR_PERMIT.sql`
@@ -111,7 +136,7 @@ Each file starts with `USE [ZeroThree03]` and uses `CREATE OR ALTER`, so the ord
 SELECT name, modify_date FROM sys.procedures WHERE name LIKE 'SP_AVIV_%RESTRICTION%' OR name LIKE 'SP_AVIV_%PERMIT%' ORDER BY name;
 ```
 
-A failure at this step is almost always a column name (A.7) or a missing DDL column (B.2).
+A failure at this step is almost always a column name (A.7) or a missing DDL column (B.2) – or, since 2026-12-23, the missing table or column of B.7.
 
 ---
 
@@ -119,30 +144,34 @@ A failure at this step is almost always a column name (A.7) or a missing DDL col
 
 Run the whole file (F5) and read the grids top to bottom. The script is re-runnable: it removes everything of the test number series `05999900xx` first, including rows that the save examples created. Reference ids (trainee 999001, institute 999001, approver 999001, user 999999, devices 999001 / 999002) exist nowhere else, so `DeviceName` and `InstituteName` come back empty on purpose (I-15, C-8).
 
-Dates are relative to today, so the expectations hold whenever the script runs.
+Dates are relative to today, so the expectations hold whenever the script runs. *(2026-12-23)* Friday is day 6 (W-2). N3 is now a **duration** restriction of 10 minutes with a permit window: Fridays, 08:00–20:00, from two devices.
 
 ### D.1 Scenario ids
 
 - [ ] One grid, 13 rows, every `Id` filled. Keep it open: the ids are used when calling the procedures by hand.
 
-### D.2 Read 1 – history of the trainee (four grids)
+### D.2 Read 1 – history of the trainee (five grids since 2026-12-23)
 
 - [ ] **Set 1 – restrictions:** 2 rows, `IsPermit` 0.
-  - N3 (`0599990003`): `IsEnded` 0, `ConditionsRowId` set, `NumbDurationLimit` 10, `TimePermitStart` 08:00, `TimePermitEnd` 20:00, `TextReason` filled, `TextFile` = the test path.
+  - N3 (`0599990003`): `IsEnded` 0, `ConditionsRowId` set, `NumbDurationLimit` 10 (read from the parent row, W-3), `TimePermitStart` 08:00, `TimePermitEnd` 20:00, `TextReason` filled, `TextFile` = the test path.
   - N4 (`0599990004`): `IsEnded` 1, `ConditionsRowId` NULL, conditions NULL.
 - [ ] **Set 2 – permits:** 3 rows, `IsPermit` 1, `ConditionsRowId` = `Id`.
   - N2 active: `IsEnded` 0, 16:00–19:00, 15 minutes, `SourceCodeRestrictionScope` 1, `SourceTraineeRestrictionNumberId` NULL.
   - N2 ended: `IsEnded` 1, `SourceCodeRestrictionScope` 1.
   - N4 permit: `IsEnded` 0 (it still runs although its restriction ended, P-11), `SourceCodeRestrictionScope` 2, `SourceTraineeRestrictionNumberId` = N4's trainee row.
+  - All three (W-9): `SourceNumbDurationLimit` NULL, `SourceTimePermitStart` / `SourceTimePermitEnd` NULL, `SourceConditionsRowId` NULL – N2 is a general restriction and N4 is a full one with no window.
 - [ ] **Set 3 – devices:** 3 rows keyed by `ConditionsRowId`: N3's conditions row → 999001 and 999002; the active N2 permit → 999001. Two columns only (`ConditionsRowId`, `DeviceId`; E-8, 2026-11-10).
-- [ ] **Set 4 – institutes:** 0 rows (N2 is national, N4 is the trainee's own).
+- [ ] **Set 4 – days (W-8):** 2 rows keyed by `ConditionsRowId`: N3's conditions row → 6; the active N2 permit → 6. Two columns only (`ConditionsRowId`, `NumbDayOfWeek`).
+- [ ] **Set 5 – institutes:** 0 rows (N2 is national, N4 is the trainee's own).
 
-### D.3 Read 2 – lookup from the trainee's institute, four numbers (four grids)
+### D.3 Read 2 – lookup from the trainee's institute, four numbers (five grids since 2026-12-23)
 
 - [ ] **Set 1 – restrictions:** 3 rows: N1 narrowed to institute 999001 (`CodeRestrictionScope` 1), N2 national (`CodeRestrictionScope` 1), N3 the trainee's own (`CodeRestrictionScope` 2, `TraineeRestrictionNumberId` set). Not returned: N1's other-institute restriction, N4 (ended). `0599990004` has no row.
+  - The restriction's own conditions (W-9): N1 and N2 – `NumbDurationLimit` NULL, times NULL, `ConditionsRowId` NULL; N3 – `NumbDurationLimit` 10, 08:00–20:00, `ConditionsRowId` = `InlineConditions (N3)` of D.1.
 - [ ] **Set 2 – institutes:** 1 row, N1 → 999001.
 - [ ] **Set 3 – existing permits:** 1 row, the active N2 permit (the ended one is excluded).
-- [ ] **Set 4 – permit devices:** 1 row, device 999001.
+- [ ] **Set 4 – devices:** 3 rows keyed by `ConditionsRowId`: N3's conditions row → 999001 and 999002; the N2 permit → 999001.
+- [ ] **Set 5 – days:** 2 rows: N3's conditions row → 6; the N2 permit → 6.
 
 ### D.4 Read 3 – the same lookup from another institute
 
@@ -150,18 +179,20 @@ Dates are relative to today, so the expectations hold whenever the script runs.
 
 ### D.5 Read 4 – a number without restrictions (`0599990099`)
 
-- [ ] Four empty grids, no error.
+- [ ] Five empty grids, no error.
 
-### D.6 Saves 1–6 (one grid each)
+### D.6 Saves 1–8 (one grid each; 7 and 8 added 2026-12-23)
 
-- [ ] **Save 1 – create restriction on two new numbers:** 2 rows (one trainee row per number), `NumbDurationLimit` 20, 10:00–12:00, `DeviceRows` 1 (the duplicate device was removed, A-1). `0599990005` and `0599990006` now exist in `AVIV_LIST_PHONE_NUMBER`.
-- [ ] **Save 2 – create permit on the trainee restriction:** 1 row, `CreatedId` filled.
-- [ ] **Save 3 – update restriction, re-pointing:** `Result` OK, `PermitPointsTo` = `NewRestrictionNumberId`, `OldTraineeRowActive` 0, `OldParentActive` 0, `OldInlineActive` 0, `OldInlineActiveDevices` 0.
-- [ ] **Save 4 – create permit on the institute-narrowed restriction:** 1 row.
-- [ ] **Save 5 – update permit:** `OldPermitActive` 0, `OldPermitActiveDevices` 0, `Result` OK, `NewPermitActiveDevices` 1.
+- [ ] **Save 1 – create duration restriction on two new numbers:** 2 rows (one trainee row per number), `ParentDuration` 20 (W-3), `InlineDuration` NULL, 10:00–12:00, `DeviceRows` 1 and `DayRows` 1 (the duplicate device and the duplicate day were removed, A-1, W-7). `0599990005` and `0599990006` now exist in `AVIV_LIST_PHONE_NUMBER`.
+- [ ] **Save 2 – create a full permit on the trainee's duration restriction (N3):** 1 row, `CreatedId` filled. A permit with no duration is always allowed (W-10).
+- [ ] **Save 3 – update restriction, re-pointing:** `Result` OK, `PermitPointsTo` = `NewRestrictionNumberId`, `OldTraineeRowActive` 0, `OldParentActive` 0, `OldInlineActive` 0, `OldInlineActiveDevices` 0, `OldInlineActiveDays` 0, `NewParentDuration` 10, `NewInlineConditionsId` set (the new window has a day, W-4), `NewInlineDays` 1.
+- [ ] **Save 4 – create permit on the institute-narrowed restriction:** 1 row. The permit has a duration of 30 minutes; a full restriction sets no floor (W-10).
+- [ ] **Save 5 – update permit:** `OldPermitActive` 0, `OldPermitActiveDevices` 0, `OldPermitActiveDays` 0, `Result` OK, `NewPermitActiveDevices` 1.
 - [ ] **Save 6 – create permit with `@IDNT_INSTITUTION = NULL`:** 1 row (the check is skipped, C-6; the same call with the trainee's institute is Error 6).
+- [ ] **Save 7 – create a duration restriction with no window (`0599990007`):** 1 row, `ParentDuration` 30, `InlineRows` 0 – a duration alone never creates an inline row (W-4).
+- [ ] **Save 8 – create a permit longer than that restriction:** `PermitDuration` 45, `DayRows` 1 (Friday was sent twice).
 
-### D.7 Errors 1–12 (one grid each)
+### D.7 Errors 1–15 (one grid each; 13–15 added 2026-12-23)
 
 Every grid must show `ErrorNumber` and `ErrorMessage` equal to its `Expected` column. A grid with `FAIL: no error raised` is a defect.
 
@@ -179,19 +210,24 @@ Every grid must show `ErrorNumber` and `ErrorMessage` equal to its `Expected` co
 | 10 | update permit – its restriction ended (B-3) | 50409 `idntAvivRestrictionNumber`, and `PermitStillActive` 1 (the claim was rolled back) |
 | 11 | update permit – end date beyond the restriction | 50400 `datePermitStart` |
 | 12 | update permit – already replaced (old N2 permit) | 50409 `idntPrevious` |
+| 13 | create permit of 30 minutes on the 30-minute restriction of Save 7 (W-10) | 50400 `numbDurationLimit` |
+| 14 | create permit of 20 minutes on the same restriction | 50400 `numbDurationLimit` |
+| 15 | update the Save 8 permit to 30 minutes | 50400 `numbDurationLimit`, and `PermitStillActive` 1 (the claim was rolled back) |
 
-- [ ] All twelve match.
+- [ ] All fifteen match.
 
-### D.8 Read 5 – history after the saves (four grids)
+### D.8 Read 5 – history after the saves (five grids since 2026-12-23)
 
-- [ ] **Set 1:** 4 rows: N3's new version (`ConditionsRowId` NULL, IsEnded 0), N4 (`IsEnded` 1), `0599990005` and `0599990006` (`ConditionsRowId` set, 20 minutes, 10:00–12:00).
-- [ ] **Set 2:** 6 rows: the new N2 permit (Save 5), the ended N2 permit (`IsEnded` 1), the N4 permit, the permit on N3 now pointing to the new parent (`RestrictionNumberId` = `NewRestrictionNumberId` of Save 3), the permit on N1 (Save 4), the permit of Save 6.
-- [ ] **Set 3:** 3 rows, all device 999002: one for each of the two new conditions rows, one for the new N2 permit.
-- [ ] **Set 4:** 2 rows: N1's restriction → 999001, the other-institute restriction → 999002.
+- [ ] **Set 1:** 5 rows: N3's new version (10 minutes, `ConditionsRowId` = the new inline row, times NULL, `IsEnded` 0), N4 (`IsEnded` 1), `0599990005` and `0599990006` (`ConditionsRowId` set, 20 minutes, 10:00–12:00), `0599990007` (30 minutes, `ConditionsRowId` NULL).
+- [ ] **Set 2:** 7 rows: the new N2 permit (Save 5), the ended N2 permit (`IsEnded` 1), the N4 permit, the permit on N3 now pointing to the new parent (`RestrictionNumberId` = `NewRestrictionNumberId` of Save 3), the permit on N1 (Save 4), the permit of Save 6, the permit of Save 8 (45 minutes).
+  - The source restriction's own conditions (W-9): the permit on N3 – `SourceNumbDurationLimit` 10 and `SourceConditionsRowId` = N3's new inline row; the Save 8 permit – `SourceNumbDurationLimit` 30 and `SourceConditionsRowId` NULL; every other permit – both NULL.
+- [ ] **Set 3 – devices:** 3 rows, all device 999002: one for each of the two Save 1 conditions rows, one for the new N2 permit.
+- [ ] **Set 4 – days:** 4 rows, all day 6: one for each of the two Save 1 conditions rows, one for N3's new inline row, one for the Save 8 permit. N3's inline row appears **once**, although it is both N3's window and the source window of the permit on N3. Not returned: the day of the old N2 permit and N3's old day (inactive).
+- [ ] **Set 5 – institutes:** 2 rows: N1's restriction → 999001, the other-institute restriction → 999002.
 
 ### D.9 After the run
 
-- [ ] **Messages tab:** no red error text outside the twelve CATCH grids.
+- [ ] **Messages tab:** no red error text outside the fifteen CATCH grids.
 - [ ] **Hebrew in `varchar` (Q-2):** open the inserted details. Readable Hebrew means the collation is Hebrew; `????` means it is not (accepted by P-9, but record it).
 
 ```sql
@@ -245,7 +281,7 @@ The exact statements are at the end of `00-test-data.sql`.
 
 Run after section D, so that the test scenario is in the database. Bodies are camelCase JSON; property names match the C# records (`System.Text.Json` default binding).
 
-- [ ] **F.4.1 History.** `POST api/PhoneExceptions/GetTraineePhoneRecords` with `{ "idntTraineeList": [999001] }`. Expected 200 with `records` (count = set 1 + set 2 of D.8 if the saves ran, i.e. 10). Spot-check one restriction and one permit: `isPermit`, `isEnded`, `dateStart` as `yyyy-MM-dd`, `timePermitStart` as `HH:mm`, `devices[]` with `id` / `name` (name empty), `dateCreated` as `yyyy-MM-ddTHH:mm:ss`; on a permit `sourceRestriction.codeRestrictionScope` (1 or 2) and `institutes[]`; on a restriction `sourceRestriction` null. `approver.fullName` is empty for the sentinel approver 999001 and filled for a record saved with a real worker id (I-22; `roleTitle` null).
+- [ ] **F.4.1 History.** `POST api/PhoneExceptions/GetTraineePhoneRecords` with `{ "idntTraineeList": [999001] }`. Expected 200 with `records` (count = set 1 + set 2 of D.8 if the saves ran, i.e. 12 since 2026-12-23). Spot-check one restriction and one permit: `isPermit`, `isEnded`, `dateStart` as `yyyy-MM-dd`, `timePermitStart` as `HH:mm`, `devices[]` with `id` / `name` (name empty), `dateCreated` as `yyyy-MM-ddTHH:mm:ss`; on a permit `sourceRestriction.codeRestrictionScope` (1 or 2) and `institutes[]`; on a restriction `sourceRestriction` null. `approver.fullName` is empty for the sentinel approver 999001 and filled for a record saved with a real worker id (I-22; `roleTitle` null).
 - [ ] **F.4.2 Empty body.** `POST` with no body. Expected 400 from `[ApiController]` – ASP.NET's `ProblemDetails` body, **not** `ApiErrorDto`. The client treats any 400 without `fieldErrors` as a generic error; note this difference (C-4).
 - [ ] **F.4.3 Validator 400.** `{ "idntTraineeList": [] }`. Expected 400 `{ "code": "VALIDATION_ERROR", "message": "idntTraineeList", "fieldErrors": { "idntTraineeList": "" } }`.
 - [ ] **F.4.4 Lookup.** `POST LookupPhoneRestrictionsForPermit` with `{ "idntTrainee": 999001, "idntInstitution": 999001, "phoneNumberList": ["059-9990002", "0599990001", "0599990099"] }`. Expected 200, `results` in request order with the **normalized** numbers (`0599990002` first), each with `activeRestrictions` sorted general-national → general-institute → trainee, then by `dateStart`; `0599990099` with an empty list. `existingTraineePermits` filled on N2.
@@ -256,6 +292,13 @@ Run after section D, so that the test scenario is in the database. Bodies are ca
 - [ ] **F.4.9 Create permit 409 / 400 from the procedure.** On N4's parent → 409 `idntAvivRestrictionNumber`; on N2's parent with `datePermitEnd` +100 days → 400 `datePermitStart` (thrown by the procedure, translated by `SqlErrorMapper`).
 - [ ] **F.4.10 Create and update permit 200.** Create on N2's parent with `idntInstitution` 999001 and `codePermitReason` 1 → 200 one id; update it with `PUT UpdateTraineePhonePermit` (also with `codePermitReason`) → 200 a new id; the history shows only the new one. `codePermitReason` 0 → 400 `codePermitReason` (I-23).
 - [ ] **F.4.11 500 path.** Hold window A of section E open, then `POST CreateTraineePhoneRestriction` on a new number. Expected after 5 seconds: 500 `{ "code": "SERVER_ERROR", "message": "An unexpected error occurred." }` and one log line `Error at CreateTraineePhoneRestriction` with the `SqlException` 50500. Commit A afterwards and clean up (E.5).
+- [ ] **F.4.12 Permit window and duration floor (added 2026-12-23, W).** Run after section D.
+  - **History.** Every record carries `numbDayOfWeekList` (an array, `[]` when no day was chosen). The permit that sits on N3 has `sourceRestriction.numbDurationLimit` 10 and `sourceRestriction.numbDayOfWeekList` `[6]`; a permit on N1 or N2 has `sourceRestriction.numbDurationLimit` null and empty lists.
+  - **Lookup.** `phoneNumberList: ["0599990003", "0599990007"]` with trainee and institute 999001. Expected: N3 with `numbDurationLimit` 10, `numbDayOfWeekList` `[6]`, times null, `idntDeviceList` `[]`, and one existing permit (Save 2: 17:00–19:00, `numbDurationLimit` null, `numbDayOfWeekList` `[]`); `0599990007` with `numbDurationLimit` 30, no window, and one existing permit (Save 8: `numbDurationLimit` 45, `numbDayOfWeekList` `[6]`).
+  - **Create restriction with days.** `POST CreateTraineePhoneRestriction` on a new number with `numbDurationLimit` 15, `numbDayOfWeekList` `[7, 6, 6]`, no times, `idntDeviceList` `[]`. Expected 200; the history shows `numbDayOfWeekList` `[6, 7]`; in SSMS the parent row has `NUMB_DURATION_LIMIT` 15, the inline row has `NUMB_DURATION_LIMIT` NULL, and `AVIV_PERMITS_DAY` has two rows for it.
+  - **Create restriction with a duration only.** The same call with `numbDayOfWeekList` `[]`. Expected 200; in SSMS there is **no** inline row for it (W-4).
+  - **Days 400.** `numbDayOfWeekList` `[0]` or `[8]` → 400 `numbDayOfWeekList` (validator).
+  - **Duration floor.** `POST CreateTraineePhonePermit` on the parent of `0599990007` (its id is `idntAvivRestrictionNumber` in the lookup above): `numbDurationLimit` 30 → 400 `numbDurationLimit` (thrown by the procedure, translated by `SqlErrorMapper`); 31 → 200; null → 200.
 
 ---
 
@@ -291,6 +334,7 @@ Also point `src/config/serviceEndpoints.ts` at the real service; the six paths a
 - [ ] **Edit (new version)**: edit a restriction → the history shows the new row only (the old one is `LOGI_ACTIVE` 0 and not returned); a permit that sat on it is still listed and still opens. Edit a permit → same.
 - [ ] **Create based on** an ended record: the form opens prefilled, save creates a new record.
 - [ ] **Approval file**: `textFile` round-trips; the card shows the file name derived from the path (D-13).
+- [ ] **Permit window (added 2026-12-23, W)**: create a full restriction with Friday and one device → its card shows the window as one line ("שישי · " and the device name); create a duration restriction with a window → the same line, and the type label shows the minutes; edit and "create based on" load the days. Create a permit on a duration restriction → the restriction's card in the picker shows its type and window, the duration field shows the hint "ארוך ממשך ההגבלה: X דק׳", and a shorter or equal duration is stopped by the form. The server's own 400 `numbDurationLimit` (F.4.12) lands on the duration field.
 
 ---
 
@@ -310,5 +354,11 @@ Also point `src/config/serviceEndpoints.ts` at the real service; the six paths a
 | I-7 `ICurrentUserService` member | F.2 row 1 | the member name |
 | I-6 SqlClient namespace | F.2 row 2 | which one |
 | Q-11 writers of general restrictions | B.4 | who writes them; the lock-name convention (I-13) communicated |
+| W-2, WQ-4 `AVIV_PERMITS_DAY` | B.7, B.8 | the table's real columns; what differed from the proposal |
+| W-5 data move | B.5, B.9 | the two counts before the run; zero inline durations after it |
+| W-4 no inline row for a duration alone | D.6 Save 7, F.4.12 | confirmed |
+| W-10 duration floor of a permit | D.7 Errors 13–15, F.4.12 | confirmed |
+| WQ-1 weekday numbering | the Cellcom job owner | the numbering the job expects |
+| WQ-2 unused `NUMB_DURATION_LIMIT` on `AVIV_TRAINEE_RESTRICTION_NUMBER` | the DBA | left empty / dropped |
 
 Anything that did not match an expectation above is a defect in the procedures or the service: report it with the grid or the response body, and the fix lands in a batch 5.

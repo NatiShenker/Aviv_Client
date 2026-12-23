@@ -24,7 +24,7 @@ import {
  * ולכן גם רצפי מזהים נפרדים - אותו מזהה יכול להופיע בשניהם.
  *
  * חניך ההדגמה (הראשון בפנימיית הדר) מקבל את התרחישים של ספק 04 overview §8, ועוד רשומות
- * שמכסות את ערכי התצוגה: הגבלה שהסתיימה, הגבלה עתידית עם שעות ומכשירים, והיתר שהסתיים.
+ * שמכסות את ערכי התצוגה: הגבלה שהסתיימה, הגבלה עתידית עם ימים, שעות ומכשירים, הגבלת משך פעילה, והיתר שהסתיים.
  * חניכי התצוגה (הראשונים ברשימה) מקבלים היסטוריה מלאה של הגבלות והיתרים, כולל היתר שגם ההגבלה שלו הסתיימה.
  * שאר החניכים מקבלים פיזור קבוע של הגבלה פעילה או היתר פעיל.
  */
@@ -34,22 +34,39 @@ const DEMO_TRAINEE = TRAINEES_MOCK_DATA[0];
 /** הגבלה לחניך ההדגמה - בחיפוש היתר מופיעה כ"הגבלה לחניך" (ספק 04 overview §8) */
 export const DEMO_TRAINEE_RESTRICTION_PHONE: PhoneString = "0526667788";
 
+/** הגבלת משך לחניך ההדגמה - בחיפוש היתר מופיעה כ"הגבלה לחניך" מסוג "הגבלת משך שיחה" (ספק 04 overview §8) */
+const DEMO_TRAINEE_DURATION_RESTRICTION_PHONE: PhoneString = "0537778899";
+
 interface PermittedHours {
   startTime: TimeString;
   endTime: TimeString;
 }
 
-/** תנאי השיחה של רשומה */
+// ימי השבוע כפי שהם נשמרים ב-NUMB_DAY_OF_WEEK: 1 = ראשון עד 7 = שבת
+const SUNDAY_TO_THURSDAY = [1, 2, 3, 4, 5];
+const FRIDAY = 6;
+
+/**
+ * תנאי השיחה של רשומה. הימים, השעות והמכשירים הם חלון ההיתר: בהגבלה - החלון שבו היא לא חלה;
+ * בהיתר - התנאים שבהם הוא חל
+ */
 interface CallTerms {
   /** null = מלא */
   durationMinutes: number | null;
+  permittedDays: number[];
   permittedHours: PermittedHours | null;
   deviceIds: number[];
   /** הפירוט החופשי (TEXT_RESTRICTION_REASON / TEXT_PERMIT_REASON) */
   details: string;
 }
 
-const FULL_TERMS: CallTerms = { durationMinutes: null, permittedHours: null, deviceIds: [], details: "" };
+const FULL_TERMS: CallTerms = {
+  durationMinutes: null,
+  permittedDays: [],
+  permittedHours: null,
+  deviceIds: [],
+  details: "",
+};
 
 interface RecordDates {
   startDaysFromToday: number;
@@ -91,10 +108,19 @@ const DEMO_RESTRICTION_SEEDS: RestrictionSeed[] = [
     endDaysFromToday: 20,
     terms: {
       durationMinutes: null,
+      permittedDays: SUNDAY_TO_THURSDAY,
       permittedHours: { startTime: "17:00", endTime: "19:00" },
       deviceIds: [1, 2],
       details: "שיחות רק אחרי שעות הלימודים.",
     },
+  },
+  // הגבלת משך פעילה: בחיפוש היתר היא מוצגת עם הסוג שלה, והיתר עם הגבלת משך עליה חייב להיות ארוך מ-10 דקות
+  {
+    trainee: DEMO_TRAINEE,
+    phoneNumber: DEMO_TRAINEE_DURATION_RESTRICTION_PHONE,
+    startDaysFromToday: -2,
+    endDaysFromToday: 30,
+    terms: { ...FULL_TERMS, durationMinutes: 10, permittedDays: [FRIDAY], details: "לפי החלטת צוות הטיפול." },
   },
 ];
 
@@ -199,7 +225,8 @@ const SHOWCASE_TERMS_VARIANTS: CallTerms[] = [
   FULL_TERMS,
   { ...FULL_TERMS, durationMinutes: 15 },
   { ...FULL_TERMS, permittedHours: { startTime: "16:00", endTime: "18:00" } },
-  { durationMinutes: 10, permittedHours: null, deviceIds: [1], details: "רק מהטלפון הציבורי באגף." },
+  // משמש גם הגבלה וגם היתר, ולכן הפירוט לא מתאר את המשמעות: בהגבלה זה החלון שבו אין הגבלת משך, ובהיתר - התנאים שלו
+  { durationMinutes: 10, permittedDays: [FRIDAY], permittedHours: null, deviceIds: [1], details: "בתיאום עם צוות האגף." },
 ];
 
 // מספר ייחודי לכל הגבלה: קידומת + מקום החניך בין חניכי התצוגה + מספר סידורי
@@ -306,6 +333,7 @@ function conditionsOf(terms: CallTerms): PermittedCallConditionsDto {
     numbDurationLimit: terms.durationMinutes,
     timePermitStart: terms.permittedHours?.startTime ?? null,
     timePermitEnd: terms.permittedHours?.endTime ?? null,
+    numbDayOfWeekList: terms.permittedDays,
     idntDeviceList: knownDeviceIds(terms.deviceIds),
   };
 }

@@ -10,7 +10,7 @@ public class TraineeRestrictionsResponseDto
     public List<TraineeRestrictionRecordDto> Records { get; set; } = [];
 }
 
-/// <summary>רשומה אחת בהיסטוריית ההגבלות של חניך: שורת AVIV_TRAINEE_RESTRICTION עם תנאיה.</summary>
+/// <summary>רשומה אחת בהיסטוריית ההגבלות של חניך: שורת AVIV_TRAINEE_RESTRICTION, עם המשך שלה וחלון ההיתר שבתוכה.</summary>
 public class TraineeRestrictionRecordDto
 {
     /// <summary>AVIV_TRAINEE_RESTRICTION.IDNT_AVIV_TRAINEE_RESTRICTION; IdntPrevious של עדכון.</summary>
@@ -26,7 +26,12 @@ public class TraineeRestrictionRecordDto
     /// <summary>משך שיחה מרבי בדקות, משורת ההגבלה (T-2). null = הגבלה מלאה (ספק 03 §2.2).</summary>
     public int? NumbDurationLimit { get; set; }
 
-    // שעות ומכשירים מותרים, מהשורה הפנימית (D-2); null / ריק = כל היממה / כל המכשירים
+    // חלון ההיתר שבתוך ההגבלה, משורת ההיתר הצמודה (D-2, W-1): ימים ומכשירים. שדה ריק אינו מצמצם את החלון; כשהכול ריק אין חלון.
+
+    /// <summary>W-2: ימי השבוע של חלון ההיתר, 1 = ראשון עד 7 = שבת, בסדר השבוע.</summary>
+    public List<int> NumbDayOfWeekList { get; set; } = [];
+
+    // W-11: בהגבלה לחניך אין שעות; מתמלאות רק ברשומה שנשמרה עם שעות לפני השינוי, והקליינט אינו מציג אותן
     public string? TimePermitStart { get; set; }
     public string? TimePermitEnd { get; set; }
 

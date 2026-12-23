@@ -244,6 +244,8 @@ export function useNumberRecordForm({
       updateByUser((current) => changeFormValues(current, { limitKind }, ["duration"])),
     changeDurationText: (durationText: string) =>
       updateByUser((current) => changeFormValues(current, { durationText }, ["duration"])),
+    changeWeekDays: (weekDays: number[]) =>
+      updateByUser((current) => changeFormValues(current, { weekDays }, ["days"])),
     changeStartTime: (startTime: string) =>
       updateByUser((current) => changeFormValues(current, { startTime }, ["hours"])),
     changeEndTime: (endTime: string) => updateByUser((current) => changeFormValues(current, { endTime }, ["hours"])),

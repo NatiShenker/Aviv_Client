@@ -1,7 +1,7 @@
 ﻿namespace Aviv_Service.Models.PhoneExceptions;
 
 // השורות השטוחות שהפרוצדורות של "הגבלות והיתרים למספר" מחזירות. הכינויים ב-SQL הם שמות המאפיינים (Dapper ממפה לפי שם).
-// תאריכים כ-DateTime; המחרוזות נוצרות ב-PhoneRecordsAssembler (I-5). DeviceRow, InstituteRow ו-CreatedIdRow יושבים ב-Models/RecordRows.cs (T-12 של 03).
+// תאריכים כ-DateTime; המחרוזות נוצרות ב-PhoneRecordsAssembler (I-5). DeviceRow, DayRow, InstituteRow ו-CreatedIdRow יושבים ב-Models/RecordRows.cs (T-12 של 03).
 
 /// <summary>
 /// תוצאות 1 ו-2 של SP_AVIV_GET_TRAINEE_NUMBER_RESTRICTIONS_AND_PERMITS: הגבלה (IsPermit = 0) או היתר (IsPermit = 1), אותם כינויים בשתיהן.
@@ -16,7 +16,7 @@ public class PhoneRecordRow
     /// <summary>הגבלת המספר (AVIV_RESTRICTION_NUMBER): ההורה של הגבלה, או הגבלת המקור של היתר.</summary>
     public int RestrictionNumberId { get; set; }
 
-    /// <summary>השורה שאליה שייכים המכשירים (D-2): שורת התנאים הצמודה של הגבלה (null כשאין תנאים), או ההיתר עצמו.</summary>
+    /// <summary>השורה שאליה שייכים המכשירים והימים (D-2): שורת ההיתר הצמודה של הגבלה (null כשאין חלון היתר, W-4), או ההיתר עצמו.</summary>
     public int? ConditionsRowId { get; set; }
 
     public int TraineeId { get; set; }
@@ -24,7 +24,10 @@ public class PhoneRecordRow
     public string PhoneNumber { get; set; } = "";
     public DateTime DateStart { get; set; }
     public DateTime DateEnd { get; set; }
+
+    /// <summary>של הגבלה – משורת האב (W-3); של היתר – משורת ההיתר. null = מלא.</summary>
     public int? NumbDurationLimit { get; set; }
+
     public DateTime? TimePermitStart { get; set; }
     public DateTime? TimePermitEnd { get; set; }
     public string? TextReason { get; set; }
@@ -47,6 +50,13 @@ public class PhoneRecordRow
     public DateTime? SourceDateEnd { get; set; }
     public string? SourceTextReason { get; set; }
     public int? SourceTraineeRestrictionNumberId { get; set; }
+
+    // היתר בלבד, W-9: התנאים של הגבלת המקור עצמה – המשך שלה, והשעות של חלון ההיתר שבתוכה.
+    // SourceConditionsRowId – שורת ההיתר הצמודה שלה, שאליה שייכים המכשירים והימים של החלון; null כשאין חלון
+    public int? SourceNumbDurationLimit { get; set; }
+    public DateTime? SourceTimePermitStart { get; set; }
+    public DateTime? SourceTimePermitEnd { get; set; }
+    public int? SourceConditionsRowId { get; set; }
 }
 
 /// <summary>תוצאה 1 של SP_AVIV_GET_RESTRICTIONS_FOR_PERMIT: הגבלה שחלה על החניך עבור מספר מהבקשה (A-5).</summary>
@@ -66,6 +76,13 @@ public class SourceRestrictionRow
     public DateTime DateStart { get; set; }
     public DateTime DateEnd { get; set; }
     public string? TextReason { get; set; }
+
+    // W-9: התנאים של ההגבלה עצמה – המשך שלה (משורת האב, W-3), והשעות של חלון ההיתר שבתוכה.
+    // ConditionsRowId – שורת ההיתר הצמודה של החניך עליה, שאליה שייכים המכשירים והימים של החלון; null כשאין חלון
+    public int? NumbDurationLimit { get; set; }
+    public DateTime? TimePermitStart { get; set; }
+    public DateTime? TimePermitEnd { get; set; }
+    public int? ConditionsRowId { get; set; }
 }
 
 /// <summary>תוצאה 3 של SP_AVIV_GET_RESTRICTIONS_FOR_PERMIT: היתר קיים של החניך על הגבלת מקור, שלא הסתיים.</summary>
@@ -80,15 +97,23 @@ public class ExistingPermitRow
     public DateTime? TimePermitEnd { get; set; }
 }
 
-/// <summary>סטי התוצאה של SP_AVIV_GET_TRAINEE_NUMBER_RESTRICTIONS_AND_PERMITS: הרשומות (הגבלות והיתרים יחד), המכשירים, הפנימיות.</summary>
+/// <summary>
+/// סטי התוצאה של SP_AVIV_GET_TRAINEE_NUMBER_RESTRICTIONS_AND_PERMITS: הרשומות (הגבלות והיתרים יחד), המכשירים, הימים, הפנימיות.
+/// המכשירים והימים הם של כל שורות התנאים: של ההגבלות, של ההיתרים ושל הגבלות המקור של ההיתרים (W-9).
+/// </summary>
 public record TraineePhoneRecordsRowSets(
     List<PhoneRecordRow> Records,
     List<DeviceRow> Devices,
+    List<DayRow> Days,
     List<InstituteRow> Institutes);
 
-/// <summary>ארבעת סטי התוצאה של SP_AVIV_GET_RESTRICTIONS_FOR_PERMIT, בסדר שבו הפרוצדורה מחזירה אותם.</summary>
+/// <summary>
+/// חמשת סטי התוצאה של SP_AVIV_GET_RESTRICTIONS_FOR_PERMIT, בסדר שבו הפרוצדורה מחזירה אותם.
+/// המכשירים והימים הם של חלונות ההיתר של ההגבלות ושל ההיתרים הקיימים (W-9).
+/// </summary>
 public record RestrictionsForPermitRowSets(
     List<SourceRestrictionRow> Restrictions,
     List<InstituteRow> Institutes,
     List<ExistingPermitRow> ExistingPermits,
-    List<DeviceRow> PermitDevices);
+    List<DeviceRow> Devices,
+    List<DayRow> Days);

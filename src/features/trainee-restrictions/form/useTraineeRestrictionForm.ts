@@ -67,7 +67,8 @@ export function useTraineeRestrictionForm({ traineeId, startingPoint, reasons, o
   const showErrors = (nextErrors: TraineeRestrictionFormErrors) => {
     setErrors(nextErrors);
     setOpenConditions((current) => ({
-      hours: current.hours || Boolean(nextErrors.hours),
+      ...current,
+      days: current.days || Boolean(nextErrors.days),
       devices: current.devices || Boolean(nextErrors.devices),
     }));
     const firstErrorSlot = findFirstErrorSlot(nextErrors, RESTRICTION_ERROR_SLOTS);
@@ -147,8 +148,7 @@ export function useTraineeRestrictionForm({ traineeId, startingPoint, reasons, o
     },
     changeLimitKind: (limitKind: CallLimitKind) => changeValues({ limitKind }, ["duration"]),
     changeDurationText: (durationText: string) => changeValues({ durationText }, ["duration"]),
-    changeStartTime: (startTime: string) => changeValues({ startTime }, ["hours"]),
-    changeEndTime: (endTime: string) => changeValues({ endTime }, ["hours"]),
+    changeWeekDays: (weekDays: number[]) => changeValues({ weekDays }, ["days"]),
     changeDeviceIds: (deviceIds: number[]) => changeValues({ deviceIds }, ["devices"]),
     changeDecision: (update: Partial<DecisionValues>) => changeValues(update, decisionErrorSlotsFor(update)),
   };

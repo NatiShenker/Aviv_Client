@@ -1,15 +1,15 @@
 ﻿namespace Aviv_Service.Models.TraineeRestrictions;
 
 // השורות השטוחות שהפרוצדורות של "הגבלות לחניך" מחזירות. הכינויים ב-SQL הם שמות המאפיינים (Dapper ממפה לפי שם).
-// תאריכים כ-DateTime; המחרוזות נוצרות ב-TraineeRestrictionsAssembler (I-5). DeviceRow ו-CreatedIdRow משותפים (T-12).
+// תאריכים כ-DateTime; המחרוזות נוצרות ב-TraineeRestrictionsAssembler (I-5). DeviceRow, DayRow ו-CreatedIdRow משותפים (T-12).
 
-/// <summary>תוצאה 1 של SP_AVIV_GET_TRAINEE_RESTRICTIONS: הגבלה אחת – שורת ההגבלה, שורת התנאים הפנימית שלה (אם יש) והקובץ.</summary>
+/// <summary>תוצאה 1 של SP_AVIV_GET_TRAINEE_RESTRICTIONS: הגבלה אחת – שורת ההגבלה, שורת ההיתר הצמודה שלה (אם יש) והקובץ.</summary>
 public class TraineeRestrictionRow
 {
     public int Id { get; set; }
     public bool IsEnded { get; set; }
 
-    /// <summary>שורת התנאים הפנימית שאליה שייכים המכשירים של תוצאה 2 (D-2); null כשאין שעות ומכשירים (T-2).</summary>
+    /// <summary>שורת ההיתר הצמודה, שאליה שייכים המכשירים של תוצאה 2 והימים של תוצאה 3 (D-2); null כשאין חלון היתר (W-4).</summary>
     public int? ConditionsRowId { get; set; }
 
     public int TraineeId { get; set; }
@@ -36,7 +36,8 @@ public class TraineeRestrictionRow
     public int? IdntUserUpdate { get; set; }
 }
 
-/// <summary>שני סטי התוצאה של SP_AVIV_GET_TRAINEE_RESTRICTIONS, בסדר שבו הפרוצדורה מחזירה אותם (T-6).</summary>
+/// <summary>שלושת סטי התוצאה של SP_AVIV_GET_TRAINEE_RESTRICTIONS, בסדר שבו הפרוצדורה מחזירה אותם (T-6, W-8).</summary>
 public record TraineeRestrictionsRowSets(
     List<TraineeRestrictionRow> Restrictions,
-    List<DeviceRow> Devices);
+    List<DeviceRow> Devices,
+    List<DayRow> Days);

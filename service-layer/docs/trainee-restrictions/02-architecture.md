@@ -4,6 +4,8 @@ Status: approved by the product owner on 2026-11-09 after one review round (two 
 
 Amended on 2026-11-09 by the client alignment (04's decisions I-22, I-23; 03's T-4, T-5, TI-8): set 1 of the history procedure joins the approver name from `ODSINTERNALDATA..A_WORKERS` (`ApproverName` on `TraineeRestrictionRow`), and the two save requests carry `CodeRestrictionReason` (validated > 0), which reaches the procedures as `@CODE_RESTRICTION_REASON` and is not written until the DBA adds the column. The affected rows below carry an "amended 2026-11-09" note.
 
+Amended on 2026-12-23 by the permit-window model (section W of the 04 log; T-2, T-6 and T-10 amended): the inline row of a trainee restriction is its permit window – the days (`AVIV_PERMITS_DAY`, `NumbDayOfWeekList`) and the devices in which the restriction does not apply. The history returns a third result set with the days, and the product no longer sets hours on a trainee restriction (the hours stay in the contract and arrive null, W-11). The affected rows and sections below carry an "amended 2026-12-23" note.
+
 Scope: the server side of feature 03 ("הגבלות לחניך") – three HTTP actions, three stored procedures, the service layers, the contracts and the error handling – plus the code that 03 and 04 share from now on (T-12) and the folder layout that holds both (T-13). Phase 3 (implementation) starts from this document, in batches, after an explicit go-ahead.
 
 Where this document says nothing, [../number-restrictions/02-architecture.md](../number-restrictions/02-architecture.md) applies as written: the principles (§1), the procedure conventions (§4), the error contract (§5.2, §5.3) and the validation rules (§6) are the same, and are only summarized here.
@@ -98,8 +100,8 @@ The stored procedures live in `stored-procedures/trainee-restrictions/`, one fil
 
 | Action | Procedure | Parameters | Result sets |
 |---|---|---|---|
-| `POST GetTraineeRestrictions` | `SP_AVIV_GET_TRAINEE_RESTRICTIONS` | `@IDNT_TRAINEE_LIST dbo.INT_TABLE READONLY` | 1 restrictions (`TraineeRestrictionRow`: restriction row + inline row + file path, with `IsEnded` and `ConditionsRowId`); 2 devices of the inline rows (`DeviceRow`, keyed by `ConditionsRowId`, names from `AVIV_DEVICE_DATA`, I-15) |
-| `POST CreateTraineeRestriction` | `SP_AVIV_CREATE_TRAINEE_RESTRICTION` | `@IDNT_TRAINEE_LIST INT_TABLE`, `@DATE_RESTRICTION_START DATETIME`, `@DATE_RESTRICTION_END DATETIME`, `@NUMB_DURATION_LIMIT INT = NULL`, `@TIME_PERMIT_START DATETIME = NULL`, `@TIME_PERMIT_END DATETIME = NULL`, `@IDNT_DEVICE_LIST INT_TABLE`, `@TEXT_RESTRICTION_REASON VARCHAR(1000)`, `@IDNT_USER_APPROVAL INT`, `@TEXT_FILE NVARCHAR(500)`, `@IDNT_USER INT`, `@REQUEST_UID UNIQUEIDENTIFIER` | 1 created ids (`CreatedIdRow`), one per trainee (P-12) |
+| `POST GetTraineeRestrictions` | `SP_AVIV_GET_TRAINEE_RESTRICTIONS` | `@IDNT_TRAINEE_LIST dbo.INT_TABLE READONLY` | 1 restrictions (`TraineeRestrictionRow`: restriction row + inline row + file path, with `IsEnded` and `ConditionsRowId`); 2 devices of the inline rows (`DeviceRow`, keyed by `ConditionsRowId`; ids only since E-8); 3 *(2026-12-23, W-8)* days of the inline rows (`DayRow`, same key) |
+| `POST CreateTraineeRestriction` | `SP_AVIV_CREATE_TRAINEE_RESTRICTION` | `@IDNT_TRAINEE_LIST INT_TABLE`, `@DATE_RESTRICTION_START DATETIME`, `@DATE_RESTRICTION_END DATETIME`, `@NUMB_DURATION_LIMIT INT = NULL`, `@TIME_PERMIT_START DATETIME = NULL`, `@TIME_PERMIT_END DATETIME = NULL`, `@IDNT_DEVICE_LIST INT_TABLE`, `@NUMB_DAY_OF_WEEK_LIST INT_TABLE` *(2026-12-23, W-6)*, `@TEXT_RESTRICTION_REASON VARCHAR(1000)`, `@IDNT_USER_APPROVAL INT`, `@TEXT_FILE NVARCHAR(500)`, `@IDNT_USER INT`, `@REQUEST_UID UNIQUEIDENTIFIER` | 1 created ids (`CreatedIdRow`), one per trainee (P-12) |
 | `PUT UpdateTraineeRestriction` | `SP_AVIV_UPDATE_TRAINEE_RESTRICTION` | `@IDNT_PREVIOUS INT` (the previous restriction row), then the same fields without the trainee list | 1 the new id |
 
 Shared parameter rules as in 04: id lists are `dbo.INT_TABLE`; every string has an explicit size (A-10); the acting user and the request GUID come from the service (D-14, D-19); dates and times arrive as `DATETIME` built by the repository from the request strings (A-8). *(Amended 2026-11-09, I-23)* Both save procedures also take `@CODE_RESTRICTION_REASON INT = NULL` right after `@TEXT_RESTRICTION_REASON` – accepted and not written until the DBA adds the column `CODE_RESTRICTION_REASON`.
@@ -111,8 +113,8 @@ Shared parameter rules as in 04: id lists are `dbo.INT_TABLE`; every string has 
 As 04 §4, with these 03 specifics:
 
 - Constants: `DECLARE @RestrictionTypeTrainee INT = 1;` (D-10, `DECODE AVIV_RESTRICTION_TYPE`); no scope constants.
-- The inline row flag `@HasInlineConditions` is **hours or devices** – `@TIME_PERMIT_START IS NOT NULL OR EXISTS (SELECT 1 FROM #Devices)` – never the duration (T-2). The duration goes to `AVIV_TRAINEE_RESTRICTION.NUMB_DURATION_LIMIT`; the inline row's `NUMB_DURATION_LIMIT` is not written.
-- The two save procedures use **identical section headers** for the repeated block "שורת התנאים הפנימית ומכשיריה" (A-3, drift control).
+- The inline row flag `@HasInlineConditions` is **hours, devices or days** *(amended 2026-12-23, W-4)* – `@TIME_PERMIT_START IS NOT NULL OR EXISTS (SELECT 1 FROM #Devices) OR EXISTS (SELECT 1 FROM #Days)` – never the duration (T-2). The duration goes to `AVIV_TRAINEE_RESTRICTION.NUMB_DURATION_LIMIT`; the inline row's `NUMB_DURATION_LIMIT` is not written.
+- The two save procedures use **identical section headers** for the repeated block, now "חלון ההיתר: שורת היתר צמודה, מכשיריה וימיה" (A-3, drift control); the two number-restriction procedures of 04 use the same header.
 - `(NOLOCK)` only in the read procedure. `SET XACT_ABORT ON` and one transaction in the save procedures. Every written row carries `DATE_UPDATED`, `IDNT_USER_UPDATE`, `LAST_REQUEST_UID`; inserts also `DATE_CREATED`, `LOGI_ACTIVE = 1` (D-15, D-19).
 - Column aliases in PascalCase, matching the `Rows` classes.
 
@@ -145,14 +147,15 @@ Runs before any database call; the first failing rule per field becomes `ApiExce
 | `IdntPrevious` | > 0 (`RequirePositive`) |
 | `DateRestrictionStart` / `DateRestrictionEnd` | present, `yyyy-MM-dd`, end ≥ start (`RequireDateRange`) |
 | `NumbDurationLimit` | null or 1–120 (`RequireDurationRange`) |
-| `TimePermitStart` / `TimePermitEnd` | both null or both present, `HH:mm`, end > start (`ValidateTimeWindow`; OQ-13 as in 04) |
+| `NumbDayOfWeekList` *(2026-12-23, W-7)* | every value 1–7 (1 = Sunday), duplicates removed, a missing list is an empty one; empty = every day (`DistinctDaysOfWeek`) |
+| `TimePermitStart` / `TimePermitEnd` | both null or both present, `HH:mm`, end > start (`ValidateTimeWindow`; OQ-13 as in 04). *(2026-12-23, W-11)* The client sends both null |
 | `IdntDeviceList` | all > 0, duplicates removed, empty allowed (`DistinctPositiveIds`) |
 | `TextRestrictionReason` | not blank, ≤ `TraineeRestrictionsLimits.DetailsMaxLength` (`RequireText`) |
 | `CodeRestrictionReason` *(amended 2026-11-09, I-23)* | > 0 (`RequirePositive`); accepted, not stored |
 | `IdntUserApproval` | > 0 (`RequirePositive`) |
 | `TextFile` | not blank, ≤ `FilePaths.TextFileMaxLength` (`RequireText`) |
 
-The validator returns the request with the normalized lists (`with { IdntTraineeList = …, IdntDeviceList = … }`, I-4).
+The validator returns the request with the normalized lists (`with { IdntTraineeList = …, NumbDayOfWeekList = …, IdntDeviceList = … }`, I-4). The conditions are checked in this order: duration, days, hours, devices.
 
 ---
 
@@ -176,7 +179,7 @@ public record UpdateTraineeRestrictionRequestDto(
     string TextRestrictionReason, int IdntUserApproval, string TextFile, string? TextFileName);
 ```
 
-No trainee in the update request (T-9). `TextFileName` is display-only, as in 04. *(Amended 2026-11-09, I-23)* Both save records carry `int CodeRestrictionReason` after `TextRestrictionReason`.
+No trainee in the update request (T-9). `TextFileName` is display-only, as in 04. *(Amended 2026-11-09, I-23)* Both save records carry `int CodeRestrictionReason` after `TextRestrictionReason`. *(Amended 2026-12-23, W-6)* Both save records carry `int[] NumbDayOfWeekList` after `NumbDurationLimit`.
 
 ### 7.2 Responses (`Models/TraineeRestrictions/TraineeRestrictionsResponses.cs`)
 
@@ -203,6 +206,8 @@ public class TraineeRestrictionRecordDto
 }
 ```
 
+*(Amended 2026-12-23, W-6)* The record also carries `List<int> NumbDayOfWeekList` – the days of the permit window, from the inline row's day rows, in week order; empty = every day. Together with `IdntDeviceList` it is the window in which the restriction does not apply (W-1). `TimePermitStart` / `TimePermitEnd` are null for every record saved since this change (W-11).
+
 Saves return the shared `MutationResultDto { CreatedIds }`. Not returned: `restrictionUid`, `restrictionCode`, `reason`, `isActive`, `temporalStatus`, `syncStatus`, `requestUid` (TC-1, TC-2, C-2, C-11, C-12).
 
 ### 7.3 Rows (`Models/TraineeRestrictions/TraineeRestrictionsRows.cs`)
@@ -211,8 +216,9 @@ Saves return the shared `MutationResultDto { CreatedIds }`. Not returned: `restr
 |---|---|---|
 | `TraineeRestrictionRow` | `Id`, `IsEnded`, `ConditionsRowId?`, `TraineeId`, `DateStart`, `DateEnd`, `NumbDurationLimit?`, `TimePermitStart?`, `TimePermitEnd?`, `TextReason?`, `IdntUserApproval?`, `ApproverName?` *(2026-11-09, I-22)*, `IdntApprovedFile?`, `TextFile?`, `DateCreated?`, `DateUpdated?`, `IdntUserUpdate?` | history set 1 |
 | `DeviceRow` (shared) | `ConditionsRowId`, `DeviceId` *(`DeviceName` removed 2026-11-10, E-8; the DTO carries `IdntDeviceList: List<int>`)* | history set 2 |
+| `DayRow` (shared) *(2026-12-23, W-8)* | `ConditionsRowId`, `NumbDayOfWeek` | history set 3 |
 | `CreatedIdRow` (shared) | `CreatedId` | every save |
-| `TraineeRestrictionsRowSets(List<TraineeRestrictionRow> Restrictions, List<DeviceRow> Devices)` | the two result sets of one history call | repository |
+| `TraineeRestrictionsRowSets(List<TraineeRestrictionRow> Restrictions, List<DeviceRow> Devices, List<DayRow> Days)` | the three result sets of one history call | repository |
 
 Audit and approval columns are nullable in the row class (I-18); `ConditionsRowId` is NULL when the restriction has no inline row.
 
@@ -220,9 +226,11 @@ Audit and approval columns are nullable in the row class (I-18); `ConditionsRowI
 
 ## 8. Composing the history (`TraineeRestrictionsAssembler`)
 
-1. Read the two sets with `QueryMultiple`: `TraineeRestrictionRow` list, then `DeviceRow` list.
-2. Build one lookup: devices by `ConditionsRowId`.
-3. Each row → `TraineeRestrictionRecordDto`: flags copied; devices from `ConditionsRowId` (none when it is null); strings for dates, times and timestamps through `DateTimeStrings`; `ApprovedFile` through `FilePaths.FileNameFromPath`; `Approver` from `IdntUserApproval ?? 0` and `ApproverName ?? ""` (I-22); `TextReason ?? ""`, `IdntUserUpdate ?? 0`.
+*(Amended 2026-12-23, W-8)*
+
+1. Read the three sets with `QueryMultiple`: `TraineeRestrictionRow` list, then `DeviceRow` list, then `DayRow` list.
+2. Build two lookups: devices and days by `ConditionsRowId`.
+3. Each row → `TraineeRestrictionRecordDto`: flags copied; devices and days from `ConditionsRowId` (none when it is null; the days in ascending order); strings for dates, times and timestamps through `DateTimeStrings`; `ApprovedFile` through `FilePaths.FileNameFromPath`; `Approver` from `IdntUserApproval ?? 0` and `ApproverName ?? ""` (I-22); `TextReason ?? ""`, `IdntUserUpdate ?? 0`.
 4. Return the list; sorting and search are the client's (B-5).
 
 ---
@@ -233,20 +241,20 @@ Audit and approval columns are nullable in the row class (I-18); `ConditionsRowI
 
 1. **Keys of the previous version**: `SELECT @TraineeId = IDNT_TRAINEE FROM dbo.AVIV_TRAINEE_RESTRICTION WHERE IDNT_AVIV_TRAINEE_RESTRICTION = @IDNT_PREVIOUS;`
 2. **Claim**: `UPDATE dbo.AVIV_TRAINEE_RESTRICTION SET LOGI_ACTIVE = 0, DATE_UPDATED = @Now, IDNT_USER_UPDATE = @IDNT_USER, LAST_REQUEST_UID = @REQUEST_UID WHERE IDNT_AVIV_TRAINEE_RESTRICTION = @IDNT_PREVIOUS AND LOGI_ACTIVE = 1 AND CAST(DATE_RESTRICTION_END AS DATE) >= @Today; IF @@ROWCOUNT = 0 THROW 50409, 'idntPrevious', 1;`
-3. **Deactivate the previous inline row and its devices** (P-4): select `@PreviousInlineConditionsId` where `IDNT_AVIV_RESTRICTION_TABLE = @IDNT_PREVIOUS AND CODE_RESTRICTION_TYPE = @RestrictionTypeTrainee AND LOGI_RESTRICTION_INLINE_PERMIT = 1 AND LOGI_ACTIVE = 1`; set `LOGI_ACTIVE = 0` + audit on that row and on its active `AVIV_PERMITS_DEVICE` rows. Always, whether or not the new version has conditions.
+3. **Deactivate the previous inline row, its devices and its days** (P-4; days since 2026-12-23): select `@PreviousInlineConditionsId` where `IDNT_AVIV_RESTRICTION_TABLE = @IDNT_PREVIOUS AND CODE_RESTRICTION_TYPE = @RestrictionTypeTrainee AND LOGI_RESTRICTION_INLINE_PERMIT = 1 AND LOGI_ACTIVE = 1`; set `LOGI_ACTIVE = 0` + audit on that row and on its active `AVIV_PERMITS_DEVICE` and `AVIV_PERMITS_DAY` rows. Always, whether or not the new version has a permit window.
 4. **File** (D-13): insert `AVIV_FILE (TEXT_FILE, audit…)`, `@FileId = SCOPE_IDENTITY()`.
 5. **New restriction row**: insert `AVIV_TRAINEE_RESTRICTION (IDNT_TRAINEE = @TraineeId, DATE_RESTRICTION_START, DATE_RESTRICTION_END, NUMB_DURATION_LIMIT, TEXT_RESTRICTION_REASON, IDNT_APPROVED_FILE = @FileId, IDNT_USER_APPROVAL, audit…)`; `@TraineeRestrictionId = SCOPE_IDENTITY()`. `RESTRICTION_UID` and `CODE_RESTRICTION` are not written (T-1, T-5).
-6. **Inline conditions row and its devices** (section header identical to the create procedure): `IF @HasInlineConditions = 1` insert `AVIV_PERMITS_FOR_RESTRICTION (IDNT_AVIV_RESTRICTION_TABLE = @TraineeRestrictionId, CODE_RESTRICTION_TYPE = @RestrictionTypeTrainee, IDNT_TRAINEE = @TraineeId, LOGI_RESTRICTION_INLINE_PERMIT = 1, DATE_PERMIT_START = @DATE_RESTRICTION_START, DATE_PERMIT_END = @DATE_RESTRICTION_END, TIME_PERMIT_START, TIME_PERMIT_END, audit…)` (I-2), then its devices from `#Devices` (`DISTINCT`, A-1).
+6. **The permit window: inline permit row, its devices and its days** (section header identical to the create procedure; days since 2026-12-23, W-2): `IF @HasInlineConditions = 1` insert `AVIV_PERMITS_FOR_RESTRICTION (IDNT_AVIV_RESTRICTION_TABLE = @TraineeRestrictionId, CODE_RESTRICTION_TYPE = @RestrictionTypeTrainee, IDNT_TRAINEE = @TraineeId, LOGI_RESTRICTION_INLINE_PERMIT = 1, DATE_PERMIT_START = @DATE_RESTRICTION_START, DATE_PERMIT_END = @DATE_RESTRICTION_END, TIME_PERMIT_START, TIME_PERMIT_END, audit…)` (I-2), then its devices from `#Devices` and its days from `#Days` (both `DISTINCT`, A-1, W-7).
 7. **No re-pointing** (D-1 does not apply).
 8. `COMMIT; SELECT @TraineeRestrictionId AS CreatedId;`
 
-After an update that removes hours and devices, the restriction has exactly one active row in `AVIV_TRAINEE_RESTRICTION`, no active row in `AVIV_PERMITS_FOR_RESTRICTION` and none in `AVIV_PERMITS_DEVICE`; the previous rows stay with `LOGI_ACTIVE = 0`.
+After an update that removes the permit window (no days, no devices, no hours), the restriction has exactly one active row in `AVIV_TRAINEE_RESTRICTION`, no active row in `AVIV_PERMITS_FOR_RESTRICTION` and none in `AVIV_PERMITS_DEVICE` or `AVIV_PERMITS_DAY`; the previous rows stay with `LOGI_ACTIVE = 0`.
 
 ---
 
 ## 10. Create flow (set-based; T-11)
 
-`SP_AVIV_CREATE_TRAINEE_RESTRICTION`: `#Trainees (TraineeId INT PRIMARY KEY)` and `#Devices (DeviceId INT PRIMARY KEY)` from the TVPs with `DISTINCT`; `IF NOT EXISTS (SELECT 1 FROM #Trainees) THROW 50400, 'idntTraineeList', 1;` (I-12); `@HasInlineConditions` as in §4; then one transaction:
+`SP_AVIV_CREATE_TRAINEE_RESTRICTION`: `#Trainees (TraineeId INT PRIMARY KEY)`, `#Devices (DeviceId INT PRIMARY KEY)` and *(2026-12-23)* `#Days (NumbDayOfWeek INT PRIMARY KEY)` from the TVPs with `DISTINCT`; `IF NOT EXISTS (SELECT 1 FROM #Trainees) THROW 50400, 'idntTraineeList', 1;` (I-12); `@HasInlineConditions` as in §4; then one transaction:
 
 ```sql
 INSERT INTO dbo.AVIV_FILE (TEXT_FILE, …audit) VALUES (@TEXT_FILE, …);            -- D-13, one row per save
@@ -262,7 +270,7 @@ SELECT  TRAINEES.TraineeId, @DATE_RESTRICTION_START, @DATE_RESTRICTION_END, @NUM
         @TEXT_RESTRICTION_REASON, @FileId, @IDNT_USER_APPROVAL, …
 FROM    #Trainees AS TRAINEES;
 
-IF @HasInlineConditions = 1                                                       -- T-2: hours or devices only
+IF @HasInlineConditions = 1                                                       -- T-2, W-4: hours, devices or days; never the duration
 BEGIN
     CREATE TABLE #InlineRows (InlineConditionsId INT PRIMARY KEY);
 
@@ -278,6 +286,11 @@ BEGIN
     SELECT  INLINE_ROWS.InlineConditionsId, DEVICES.DeviceId, …
     FROM    #InlineRows AS INLINE_ROWS
     CROSS JOIN #Devices AS DEVICES;
+
+    INSERT INTO dbo.AVIV_PERMITS_DAY (IDNT_AVIV_PERMITS_FOR_RESTRICTION, NUMB_DAY_OF_WEEK, …audit)   -- W-2, added 2026-12-23
+    SELECT  INLINE_ROWS.InlineConditionsId, DAYS.NumbDayOfWeek, …
+    FROM    #InlineRows AS INLINE_ROWS
+    CROSS JOIN #Days AS DAYS;
 END
 
 COMMIT TRANSACTION;

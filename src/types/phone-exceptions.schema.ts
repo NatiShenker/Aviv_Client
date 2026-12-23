@@ -45,7 +45,12 @@ export interface ExistingPermitDto extends PermittedCallConditionsDto {
   dateEnd: ISODateString;
 }
 
-export interface SourceRestrictionSummaryDto {
+/**
+ * תנאי השיחה (PermittedCallConditionsDto) הם של ההגבלה עצמה: המשך שלה, וחלון ההיתר שבתוכה. הם מוצגים בבחירת
+ * ההגבלה להיתר, והמשך קובע את הרצפה של משך ההיתר (היתר על הגבלת משך ארוך ממנה).
+ * להגבלה כללית של "חוסאם" אין משך ואין חלון: null ומערכים ריקים, כלומר הגבלה מלאה
+ */
+export interface SourceRestrictionSummaryDto extends PermittedCallConditionsDto {
   /** הגבלת המספר ב-AVIV_RESTRICTION_NUMBER: האב של הגבלת חניך, או ההגבלה הכללית */
   idntAvivRestrictionNumber: number;
   /** שורת החניך של הגבלת חניך (AVIV_TRAINEE_RESTRICTION_NUMBER); null להגבלה כללית */
@@ -86,8 +91,8 @@ interface TraineePhoneRecordBaseDto extends PermittedCallConditionsDto, Decision
 }
 
 /**
- * רשומת "הגבלה למספר" של החניך (חסימת מספר פתוח, עם או בלי תנאים צמודים).
- * משך, שעות ומכשירים מגיעים משורת התנאים הצמודה (D-2); השרת לא מחזיר את מזהה השורה הזו (C-10)
+ * רשומת "הגבלה למספר" של החניך: הגבלה מלאה או הגבלת משך, עם או בלי חלון היתר בתוכה (ימים, שעות ומכשירים).
+ * השרת לא מחזיר את מזהה שורת ההיתר הצמודה, שמחזיקה את החלון (C-10)
  */
 export interface TraineePhoneRestrictionRecordDto extends TraineePhoneRecordBaseDto {
   isPermit: false;

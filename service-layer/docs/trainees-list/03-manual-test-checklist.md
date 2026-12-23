@@ -11,8 +11,8 @@ How to use: the three queries of this session (trainees list, devices, lookups) 
 | Step | What | Checklist |
 |---|---|---|
 | 1 | Environment checks, read-only | 04 §A, 03 §A, then **this §A**, [devices §A](../devices/03-manual-test-checklist.md), [lookups §A](../lookups/03-manual-test-checklist.md) |
-| 2 | DDL: the 04 and 03 schema scripts (nothing new here; §1 of the 04 script is superseded, K-5) | 04 §B, 03 §B |
-| 3 | Procedures: the six of 04 and the three of 03 (three of them changed on 2026-11-10, E-8), then `trainees-list/`, `devices/`, `lookups/` | 04 §C, 03 §C, this §C, devices §C, lookups §C |
+| 2 | DDL: the 04 and 03 schema scripts (nothing new here; §1 of the 04 script is superseded, K-5). *(2026-12-23)* Then the permit-window script, `03-proposed-schema-changes-permit-window.sql` (W in the 04 log) | 04 §B, 03 §B |
+| 3 | Procedures: the six of 04 and the three of 03 (three of them changed on 2026-11-10, E-8; all nine changed on 2026-12-23, W), then `trainees-list/`, `devices/`, `lookups/` | 04 §C, 03 §C, this §C, devices §C, lookups §C |
 | 4 | Test data: 04, 03, then `trainees-list/00-test-data.sql` (devices and lookups have none: E-9, K-5) | 04 §D–§E, 03 §D, this §D |
 | 5 | C# of everything in one build: 03 §F.1 (37 files, two of them changed) + the 33 new files of the three queries | 03 §F, then this §F, devices §F, lookups §F |
 | 6 | Smoke tests | 04 §F.4, 03 §F.4, this §F.4, devices §F.4, lookups §F.4 |

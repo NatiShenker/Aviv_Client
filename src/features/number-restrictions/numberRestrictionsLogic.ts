@@ -1,10 +1,10 @@
 import type { DeviceNameResolver } from "@/features/records/deviceNames";
 import {
+  PERMIT_WINDOW_FIELDS,
   buildDurationTypeLabel,
+  buildPermitWindowValue,
   buildPermittedDeviceNames,
-  buildPermittedDevicesValue,
-  buildPermittedHoursValue,
-  hasPermittedHours,
+  hasPermitWindow,
 } from "@/features/records/form/call-conditions/callConditionsLogic";
 import {
   buildDecisionDetailItems,
@@ -115,11 +115,41 @@ export function buildRestrictionReasonText(restriction: Pick<SourceRestrictionSu
   return restriction.textReason || TEXTS.card.noReason;
 }
 
-/** "חל על הגבלה": "{היקף} · {טווח}". הטווח מבודד כ-LTR, כי הוא חלק ממחרוזת אחת */
-export function buildOnRestrictionValue(permit: TraineePhonePermitRecordDto): string {
+/**
+ * סוג ההגבלה שעליה יושב היתר: "הגבלה מלאה" / "הגבלת משך שיחה - עד X דק׳". מוצג בכל מקום שבו ההגבלה מוצגת,
+ * כי על הגבלת משך ההיתר חייב להיות ארוך ממנה. הגבלה כללית של "חוסאם" היא תמיד מלאה
+ */
+export function buildSourceRestrictionTypeLabel(restriction: Pick<SourceRestrictionSummaryDto, "numbDurationLimit">): string {
+  return buildDurationTypeLabel(restriction.numbDurationLimit, "restriction");
+}
+
+/** "היתר בתוך ההגבלה: {החלון}" של ההגבלה שעליה יושב היתר, או null כשלא הוגדר בה חלון היתר */
+export function buildSourceRestrictionWindowText(
+  restriction: SourceRestrictionSummaryDto,
+  deviceNameOf: DeviceNameResolver,
+): string | null {
+  if (!hasPermitWindow(restriction)) return null;
+  const permitWindow = buildPermitWindowValue(restriction, "restriction", PERMIT_WINDOW_FIELDS.numberRecord, deviceNameOf);
+  return TEXTS.card.sourcePermitWindow(permitWindow);
+}
+
+const LINE_BREAK = "\n";
+
+/**
+ * "חל על הגבלה": "{היקף} · {טווח}", ומתחתיו - כל אחד בשורה משלו - סוג ההגבלה, וחלון ההיתר שבתוכה כשהוגדר.
+ * הטווח מבודד כ-LTR, כי הוא חלק ממחרוזת אחת
+ */
+export function buildOnRestrictionValue(permit: TraineePhonePermitRecordDto, deviceNameOf: DeviceNameResolver): string {
   const { sourceRestriction } = permit;
   const range = formatDateRange(sourceRestriction.dateStart, sourceRestriction.dateEnd);
-  return [buildScopeLabel(sourceRestriction), isolateLtr(range)].join(TEXTS.values.partsSeparator);
+  const scopeAndRange = [buildScopeLabel(sourceRestriction), isolateLtr(range)].join(TEXTS.values.partsSeparator);
+  const lines = [scopeAndRange, buildSourceRestrictionTypeLabel(sourceRestriction)];
+
+  const permitWindowText = buildSourceRestrictionWindowText(sourceRestriction, deviceNameOf);
+  if (permitWindowText !== null) {
+    lines.push(permitWindowText);
+  }
+  return lines.join(LINE_BREAK);
 }
 
 // ── ערכי התצוגה של רשומה (ספק 04 overview §3, history §3) ──
@@ -131,6 +161,14 @@ export function buildNumberRecordDateRange(record: TraineePhoneRecordDto): strin
 /** "הגבלה מלאה" / "הגבלת משך שיחה - עד X דק׳", ובהיתר "היתר מלא" / "היתר עם הגבלת משך - עד X דק׳" */
 export function buildNumberRecordTypeLabel(record: TraineePhoneRecordDto): string {
   return buildDurationTypeLabel(record.numbDurationLimit, recordTypeOf(record));
+}
+
+/**
+ * חלון ההיתר של הרשומה כשורה אחת: ימים · שעות · מכשירים. בהגבלה - ההיתר שבתוכה ("לא הוגדר" כשאין);
+ * בהיתר - התנאים שלו, ושעות שלא הוגדרו מוצגות "כל היום"
+ */
+function buildNumberRecordPermitWindow(record: TraineePhoneRecordDto, deviceNameOf: DeviceNameResolver): string {
+  return buildPermitWindowValue(record, recordTypeOf(record), PERMIT_WINDOW_FIELDS.numberRecord, deviceNameOf);
 }
 
 /**
@@ -147,19 +185,18 @@ export function buildNumberRecordDetails(record: TraineePhoneRecordDto, deviceNa
     details.push({
       key: "onRestriction",
       label: TEXTS.details.onRestriction,
-      value: buildOnRestrictionValue(record),
+      value: buildOnRestrictionValue(record, deviceNameOf),
       isFullWidth: true,
     });
   }
 
   details.push(
     {
-      key: "hours",
-      label: TEXTS.details.hours,
-      value: buildPermittedHoursValue(record, recordType),
-      isLtr: hasPermittedHours(record),
+      key: "permitWindow",
+      label: TEXTS.details.permitWindow[recordType],
+      value: buildNumberRecordPermitWindow(record, deviceNameOf),
+      isFullWidth: true,
     },
-    { key: "devices", label: TEXTS.details.devices, value: buildPermittedDevicesValue(record, recordType, deviceNameOf) },
     ...buildDecisionDetailItems(record),
   );
   return details;
@@ -167,18 +204,32 @@ export function buildNumberRecordDetails(record: TraineePhoneRecordDto, deviceNa
 
 // ── חיפוש ומיון (ספק 04 history §4, ספק 00 §4.1) ──
 
+/** ההגבלה שעליה יושב היתר, כפי שהחיפוש בודק אותה: ההיקף, הסוג, וחלון ההיתר שבתוכה כשהוגדר */
+function buildSourceRestrictionSearchParts(
+  restriction: SourceRestrictionSummaryDto,
+  deviceNameOf: DeviceNameResolver,
+): string[] {
+  return [
+    buildScopeLabel(restriction),
+    buildSourceRestrictionTypeLabel(restriction),
+    buildSourceRestrictionWindowText(restriction, deviceNameOf) ?? "",
+  ];
+}
+
 /** הערכים הגלויים של הרשומה, שהחיפוש בודק */
 function buildNumberRecordSearchParts(record: TraineePhoneRecordDto, deviceNameOf: DeviceNameResolver): string[] {
   const recordType = recordTypeOf(record);
-  const scopeLabel = record.isPermit ? buildScopeLabel(record.sourceRestriction) : "";
+  const sourceRestrictionParts = record.isPermit
+    ? buildSourceRestrictionSearchParts(record.sourceRestriction, deviceNameOf)
+    : [];
   return [
     record.textPhoneNumber,
     TEXTS.recordTypes[recordType],
     buildNumberRecordTypeLabel(record),
-    scopeLabel,
+    ...sourceRestrictionParts,
     ...decisionSearchParts(record),
-    buildPermittedHoursValue(record, recordType),
-    buildPermittedDevicesValue(record, recordType, deviceNameOf),
+    // שורת החלון כוללת את שמות הימים; שמות המכשירים נוספים בנפרד, כי השורה מציגה רק את מספרם כשיש כמה
+    buildNumberRecordPermitWindow(record, deviceNameOf),
     ...buildPermittedDeviceNames(record, deviceNameOf),
     buildNumberRecordDateRange(record),
     record.dateStart,

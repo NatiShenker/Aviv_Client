@@ -11,8 +11,9 @@ GO
 -- Author:        Aviv service
 -- Create date:   09-11-26
 -- Description:   יצירת "הגבלה לחניך" לחניכים: שורה אחת ב-AVIV_TRAINEE_RESTRICTION לכל חניך (P-12), בטרנזקציה אחת –
---                הכול או כלום. משך השיחה נשמר על שורת ההגבלה (T-2); כשיש שעות או מכשירים נוצרת לכל חניך שורת תנאים
---                צמודה ב-AVIV_PERMITS_FOR_RESTRICTION (דגל 1) ומכשיריה. T-11: מבוסס-סט – שלוש הוספות עם OUTPUT INTO,
+--                הכול או כלום. משך השיחה נשמר על שורת ההגבלה (T-2). חלון ההיתר שבתוך ההגבלה (W-1) – הימים,
+--                המכשירים, ושעות אם נשלחו – נשמר בשורת היתר צמודה ב-AVIV_PERMITS_FOR_RESTRICTION (דגל 1) עם ימיה
+--                ומכשיריה; השורה נוצרת רק כשהוגדר משהו בחלון (W-4). T-11: מבוסס-סט – הוספות עם OUTPUT INTO,
 --                כי שורת ההגבלה נושאת את IDNT_TRAINEE והמיפוי חוזר מעצמו. התוצאה: המזהים שנוצרו (A-14).
 --                02-architecture.md §10.
 -- =============================================
@@ -21,9 +22,10 @@ CREATE OR ALTER PROCEDURE [dbo].[SP_AVIV_CREATE_TRAINEE_RESTRICTION]
     @DATE_RESTRICTION_START     DATETIME,
     @DATE_RESTRICTION_END       DATETIME,
     @NUMB_DURATION_LIMIT        INT = NULL,               -- NULL = הגבלה מלאה (ספק 03 §2.2); T-2: נשמר על שורת ההגבלה
-    @TIME_PERMIT_START          DATETIME = NULL,          -- A-8: שעה על תאריך הבסיס 1900-01-01
+    @TIME_PERMIT_START          DATETIME = NULL,          -- A-8: שעה על תאריך הבסיס 1900-01-01. W-11: הקליינט של 03 שולח תמיד NULL
     @TIME_PERMIT_END            DATETIME = NULL,
     @IDNT_DEVICE_LIST           dbo.INT_TABLE READONLY,
+    @NUMB_DAY_OF_WEEK_LIST      dbo.INT_TABLE READONLY,   -- W-2: ימי השבוע של החלון, 1 = ראשון עד 7 = שבת; ריק = כל הימים
     @TEXT_RESTRICTION_REASON    VARCHAR(1000),            -- T-3: הפירוט החופשי; varchar כמו העמודה (P-9), אורך לפי I-14 / TQ-2
     @CODE_RESTRICTION_REASON    INT = NULL,               -- I-23, Q-12: קוד הסיבה מהרשימה – מתקבל ולא נכתב עד שה-DBA יוסיף את העמודה CODE_RESTRICTION_REASON
     @IDNT_USER_APPROVAL         INT,
@@ -38,7 +40,7 @@ BEGIN
     -- ===========================================
     -- מחיקת טבלאות זמניות
     -- ===========================================
-    DROP TABLE IF EXISTS #Trainees, #Devices, #Created, #InlineRows;
+    DROP TABLE IF EXISTS #Trainees, #Devices, #Days, #Created, #InlineRows;
 
     -- ===========================================
     -- משתנים
@@ -63,13 +65,21 @@ BEGIN
     SELECT  DISTINCT DEVICE_LIST.IDNT_GENERAL
     FROM    @IDNT_DEVICE_LIST AS DEVICE_LIST;
 
+    CREATE TABLE #Days (NumbDayOfWeek INT PRIMARY KEY);   -- W-7: כפילויות ימים נמנעות כאן; הטווח 1–7 נבדק בסרביס (D-18)
+
+    INSERT INTO #Days (NumbDayOfWeek)
+    SELECT  DISTINCT DAY_LIST.IDNT_GENERAL
+    FROM    @NUMB_DAY_OF_WEEK_LIST AS DAY_LIST;
+
     -- D-18, I-12: שדות חובה
     IF NOT EXISTS (SELECT 1 FROM #Trainees) THROW 50400, 'idntTraineeList', 1;
 
-    -- T-2: שורת תנאים נוצרת רק כשיש שעות או מכשירים; המשך לבדו יושב על שורת ההגבלה ואינו מצריך אותה
+    -- W-4: השורה הצמודה היא חלון ההיתר, ולכן היא נוצרת רק כשהוגדר בו משהו – שעות, מכשירים או ימים.
+    -- המשך לבדו יושב על שורת ההגבלה (T-2) ואינו יוצר אותה: שורה ריקה הייתה נקראת "חלון בלי תנאים"
     SET @HasInlineConditions = CASE
                                    WHEN @TIME_PERMIT_START IS NOT NULL
-                                     OR EXISTS (SELECT 1 FROM #Devices) THEN 1
+                                     OR EXISTS (SELECT 1 FROM #Devices)
+                                     OR EXISTS (SELECT 1 FROM #Days) THEN 1
                                    ELSE 0
                                END;
 
@@ -110,7 +120,7 @@ BEGIN
     FROM    #Trainees AS TRAINEES;
 
     -- ===========================================
-    -- שורת התנאים הפנימית ומכשיריה
+    -- חלון ההיתר: שורת היתר צמודה, מכשיריה וימיה
     -- ===========================================
     -- D-2, D-3: שורת היתר צמודה (דגל 1) לכל הגבלה שנוצרה; I-2: תאריכי ההגבלה מועתקים אליה;
     -- T-2: בלי NUMB_DURATION_LIMIT (הוא על שורת ההגבלה); P-3: בלי פירוט ואישור
@@ -133,6 +143,15 @@ BEGIN
                 @Now, @Now, 1, @IDNT_USER, @REQUEST_UID
         FROM    #InlineRows AS INLINE_ROWS
         CROSS JOIN #Devices AS DEVICES;
+
+        -- W-2: הימים נכתבים כמו המכשירים – שורה לכל יום, תלויה בשורת ההיתר הצמודה
+        INSERT INTO dbo.AVIV_PERMITS_DAY
+                (IDNT_AVIV_PERMITS_FOR_RESTRICTION, NUMB_DAY_OF_WEEK,
+                 DATE_CREATED, DATE_UPDATED, LOGI_ACTIVE, IDNT_USER_UPDATE, LAST_REQUEST_UID)
+        SELECT  INLINE_ROWS.InlineConditionsId, DAYS.NumbDayOfWeek,
+                @Now, @Now, 1, @IDNT_USER, @REQUEST_UID
+        FROM    #InlineRows AS INLINE_ROWS
+        CROSS JOIN #Days AS DAYS;
     END
 
     COMMIT TRANSACTION;

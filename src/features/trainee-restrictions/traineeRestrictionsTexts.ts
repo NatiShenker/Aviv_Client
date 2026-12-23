@@ -23,8 +23,8 @@ export const TRAINEE_RESTRICTIONS_TEXTS = {
   },
 
   details: {
-    hours: "שעות מותרות",
-    devices: "מכשירים מותרים",
+    // חלון ההיתר שבתוך ההגבלה, כשורה אחת - למשל "שישי · טלפון משרד"
+    permitWindow: "היתר",
   },
 
   states: {
@@ -48,7 +48,7 @@ export const TRAINEE_RESTRICTIONS_TEXTS = {
     },
 
     conditionsBlock: {
-      title: "שעות ומכשירים",
+      title: "היתר בתוך ההגבלה",
     },
   },
 } as const;

@@ -36,10 +36,15 @@ public static class ProcedureParameters
         parameters.Add(endParameterName, DateTimeStrings.ParseDate(endDate), DbType.DateTime);
     }
 
-    /// <summary>תנאי ההיתר או ההגבלה: משך, שעות ("HH:mm" על תאריך הבסיס, A-8; ריק = כל היממה) ומכשירים (D-2).</summary>
-    public static void AddConditions(DynamicParameters parameters, int? durationMinutes, string? timePermitStart, string? timePermitEnd, int[] deviceIds)
+    /// <summary>
+    /// תנאי ההיתר או ההגבלה: המשך, וחלון ההיתר (W-1) – ימים (W-2: 1 = ראשון עד 7 = שבת), שעות ("HH:mm" על תאריך הבסיס, A-8)
+    /// ומכשירים (D-2). שדה ריק אינו מצמצם את החלון: כל הימים / כל היממה / כל המכשירים.
+    /// הימים עוברים באותו TVP של רשימות המזהים, dbo.INT_TABLE.
+    /// </summary>
+    public static void AddConditions(DynamicParameters parameters, int? durationMinutes, int[] dayNumbers, string? timePermitStart, string? timePermitEnd, int[] deviceIds)
     {
         parameters.Add("@NUMB_DURATION_LIMIT", durationMinutes, DbType.Int32);
+        AddIdList(parameters, "@NUMB_DAY_OF_WEEK_LIST", dayNumbers);
         parameters.Add("@TIME_PERMIT_START", DateTimeStrings.ParseTimeOrNull(timePermitStart), DbType.DateTime);
         parameters.Add("@TIME_PERMIT_END", DateTimeStrings.ParseTimeOrNull(timePermitEnd), DbType.DateTime);
         AddIdList(parameters, "@IDNT_DEVICE_LIST", deviceIds);

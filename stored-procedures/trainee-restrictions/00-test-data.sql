@@ -19,6 +19,8 @@
        LOGI_RESTRICTION_INLINE_PERMIT on AVIV_PERMITS_FOR_RESTRICTION, the DECODE rows).
      - stored-procedures/schema/02-proposed-schema-changes-trainee-restrictions.sql
        applied (the trainee column is named IDNT_TRAINEE).
+     - stored-procedures/schema/03-proposed-schema-changes-permit-window.sql applied
+       (the table AVIV_PERMITS_DAY, W-2).
      - The three procedures of this folder created.
      - The primary keys are IDENTITY columns (I-11).
      - Columns not listed in the inserts are nullable: RESTRICTION_UID (T-1, TQ-1),
@@ -30,11 +32,15 @@
    sentinels that exist nowhere else (Q-1, Q-9). The read procedure returns
    device ids only (E-8, 2026-11-10); names are the client's, from the devices list.
 
+   The permit window of a trainee restriction is days and devices (W-1); the
+   client of 03 sends no hours (W-11), so the scenario has none.
+
    Scenario for trainee 998001 (today-relative dates, valid whenever it runs):
-     R1  duration-limited, 10 minutes, no hours, no devices   (-5 .. +30)  -> one row only (T-2)
-     R2  full, hours 16:00-18:00, devices 999001 and 999002    (-2 .. +20)  -> row + inline row + 2 device rows
+     R1  duration-limited, 10 minutes, no permit window        (-5 .. +30)  -> one row only (T-2, W-4)
+     R2  full, days Friday and Saturday, devices 999001 and 999002 (-2 .. +20)
+                                                               -> row + inline row + 2 device rows + 2 day rows
      R3  full, ended                                           (-60 .. -10)
-     R4  full, future, hours 08:00-12:00 only                  (+3 .. +10)  -> row + inline row, no devices
+     R4  full, future, Friday only                             (+3 .. +10)  -> row + inline row + 1 day row, no devices
    Trainee 998002 has no rows (empty history; receives a row in Save 1).
    ============================================================================ */
 
@@ -53,6 +59,8 @@ DECLARE @TestApprover           INT = 999001;       -- IDNT_USER_APPROVAL
 DECLARE @TestUser               INT = 999999;       -- IDNT_USER_UPDATE – המשתמש הפועל
 DECLARE @TestDevice1            INT = 999001;
 DECLARE @TestDevice2            INT = 999002;
+DECLARE @Friday                 INT = 6;            -- W-2: NUMB_DAY_OF_WEEK, 1 = ראשון עד 7 = שבת
+DECLARE @Saturday               INT = 7;
 DECLARE @TestRequestUid         UNIQUEIDENTIFIER = '00000000-0000-0000-0000-000000998001';
 
 DECLARE @RestrictionTypeTrainee INT = 1;            -- D-10: DECODE AVIV_RESTRICTION_TYPE – הגבלת חניך
@@ -85,6 +93,10 @@ DELETE  PERMIT_DEVICE
 FROM    dbo.AVIV_PERMITS_DEVICE AS PERMIT_DEVICE
 JOIN    @TestInlineRows AS TEST ON TEST.InlineConditionsId = PERMIT_DEVICE.IDNT_AVIV_PERMITS_FOR_RESTRICTION;
 
+DELETE  PERMIT_DAY
+FROM    dbo.AVIV_PERMITS_DAY AS PERMIT_DAY
+JOIN    @TestInlineRows AS TEST ON TEST.InlineConditionsId = PERMIT_DAY.IDNT_AVIV_PERMITS_FOR_RESTRICTION;
+
 DELETE  INLINE_CONDITIONS
 FROM    dbo.AVIV_PERMITS_FOR_RESTRICTION AS INLINE_CONDITIONS
 JOIN    @TestInlineRows AS TEST ON TEST.InlineConditionsId = INLINE_CONDITIONS.IDNT_AVIV_PERMITS_FOR_RESTRICTION;
@@ -106,7 +118,7 @@ VALUES (N'/sites/aviv/approvals/test-data/trainee-restriction.pdf', @Now, @Now, 
 SET @FileId = SCOPE_IDENTITY();
 
 -- ===========================================
--- R1: הגבלת משך שיחה, 10 דקות, בלי שעות ומכשירים – שורה אחת בלבד (T-2)
+-- R1: הגבלת משך שיחה, 10 דקות, בלי חלון היתר – שורה אחת בלבד (T-2, W-4)
 -- ===========================================
 DECLARE @RestrictionDurationOnlyId INT;
 
@@ -115,12 +127,12 @@ INSERT INTO dbo.AVIV_TRAINEE_RESTRICTION
          TEXT_RESTRICTION_REASON, IDNT_APPROVED_FILE, IDNT_USER_APPROVAL,
          DATE_CREATED, DATE_UPDATED, LOGI_ACTIVE, IDNT_USER_UPDATE, LAST_REQUEST_UID)
 VALUES  (@TestTrainee, DATEADD(DAY, -5, @Today), DATEADD(DAY, 30, @Today), 10,
-         N'בדיקה – הגבלת משך שיחה, 10 דקות, בלי שעות ומכשירים', @FileId, @TestApprover,
+         N'בדיקה – הגבלת משך שיחה, 10 דקות, בלי חלון היתר', @FileId, @TestApprover,
          @Now, @Now, 1, @TestUser, @TestRequestUid);
 SET @RestrictionDurationOnlyId = SCOPE_IDENTITY();
 
 -- ===========================================
--- R2: הגבלה מלאה עם שעות ומכשירים – שורה + שורת תנאים צמודה + שני מכשירים
+-- R2: הגבלה מלאה עם חלון היתר של ימים ומכשירים – שורה + שורת היתר צמודה + שני מכשירים + שני ימים
 -- ===========================================
 DECLARE @RestrictionFullWithConditionsId INT, @InlineConditionsFullId INT;
 
@@ -129,17 +141,18 @@ INSERT INTO dbo.AVIV_TRAINEE_RESTRICTION
          TEXT_RESTRICTION_REASON, IDNT_APPROVED_FILE, IDNT_USER_APPROVAL,
          DATE_CREATED, DATE_UPDATED, LOGI_ACTIVE, IDNT_USER_UPDATE, LAST_REQUEST_UID)
 VALUES  (@TestTrainee, DATEADD(DAY, -2, @Today), DATEADD(DAY, 20, @Today), NULL,
-         N'בדיקה – הגבלה מלאה עם שעות ומכשירים', @FileId, @TestApprover,
+         N'בדיקה – הגבלה מלאה עם היתר בשישי ובשבת משני מכשירים', @FileId, @TestApprover,
          @Now, @Now, 1, @TestUser, @TestRequestUid);
 SET @RestrictionFullWithConditionsId = SCOPE_IDENTITY();
 
--- D-2, D-3: השעות והמכשירים בשורת היתר צמודה (דגל 1); I-2: תאריכי ההגבלה מועתקים אליה; T-2: בלי משך
+-- D-2, D-3: חלון ההיתר בשורת היתר צמודה (דגל 1), עם מכשיריה וימיה (W-2); I-2: תאריכי ההגבלה מועתקים אליה;
+-- T-2: בלי משך; W-11: בלי שעות
 INSERT INTO dbo.AVIV_PERMITS_FOR_RESTRICTION
         (IDNT_AVIV_RESTRICTION_TABLE, CODE_RESTRICTION_TYPE, IDNT_TRAINEE, LOGI_RESTRICTION_INLINE_PERMIT,
          DATE_PERMIT_START, DATE_PERMIT_END, TIME_PERMIT_START, TIME_PERMIT_END,
          DATE_CREATED, DATE_UPDATED, LOGI_ACTIVE, IDNT_USER_UPDATE, LAST_REQUEST_UID)
 VALUES  (@RestrictionFullWithConditionsId, @RestrictionTypeTrainee, @TestTrainee, 1,
-         DATEADD(DAY, -2, @Today), DATEADD(DAY, 20, @Today), CAST('16:00' AS DATETIME), CAST('18:00' AS DATETIME),
+         DATEADD(DAY, -2, @Today), DATEADD(DAY, 20, @Today), NULL, NULL,
          @Now, @Now, 1, @TestUser, @TestRequestUid);
 SET @InlineConditionsFullId = SCOPE_IDENTITY();
 
@@ -147,6 +160,11 @@ INSERT INTO dbo.AVIV_PERMITS_DEVICE
         (IDNT_AVIV_PERMITS_FOR_RESTRICTION, IDNT_DEVICE, DATE_CREATED, DATE_UPDATED, LOGI_ACTIVE, IDNT_USER_UPDATE, LAST_REQUEST_UID)
 VALUES  (@InlineConditionsFullId, @TestDevice1, @Now, @Now, 1, @TestUser, @TestRequestUid),
         (@InlineConditionsFullId, @TestDevice2, @Now, @Now, 1, @TestUser, @TestRequestUid);
+
+INSERT INTO dbo.AVIV_PERMITS_DAY
+        (IDNT_AVIV_PERMITS_FOR_RESTRICTION, NUMB_DAY_OF_WEEK, DATE_CREATED, DATE_UPDATED, LOGI_ACTIVE, IDNT_USER_UPDATE, LAST_REQUEST_UID)
+VALUES  (@InlineConditionsFullId, @Friday,   @Now, @Now, 1, @TestUser, @TestRequestUid),
+        (@InlineConditionsFullId, @Saturday, @Now, @Now, 1, @TestUser, @TestRequestUid);
 
 -- ===========================================
 -- R3: הגבלה מלאה שהסתיימה
@@ -163,7 +181,7 @@ VALUES  (@TestTrainee, DATEADD(DAY, -60, @Today), DATEADD(DAY, -10, @Today), NUL
 SET @RestrictionEndedId = SCOPE_IDENTITY();
 
 -- ===========================================
--- R4: הגבלה מלאה עתידית עם שעות בלבד – שורה + שורת תנאים בלי מכשירים
+-- R4: הגבלה מלאה עתידית עם היתר ביום שישי בלבד – שורה + שורת היתר צמודה + יום אחד, בלי מכשירים
 -- ===========================================
 DECLARE @RestrictionFutureId INT, @InlineConditionsFutureId INT;
 
@@ -172,7 +190,7 @@ INSERT INTO dbo.AVIV_TRAINEE_RESTRICTION
          TEXT_RESTRICTION_REASON, IDNT_APPROVED_FILE, IDNT_USER_APPROVAL,
          DATE_CREATED, DATE_UPDATED, LOGI_ACTIVE, IDNT_USER_UPDATE, LAST_REQUEST_UID)
 VALUES  (@TestTrainee, DATEADD(DAY, 3, @Today), DATEADD(DAY, 10, @Today), NULL,
-         N'בדיקה – הגבלה עתידית עם שעות בלבד', @FileId, @TestApprover,
+         N'בדיקה – הגבלה עתידית עם היתר ביום שישי', @FileId, @TestApprover,
          @Now, @Now, 1, @TestUser, @TestRequestUid);
 SET @RestrictionFutureId = SCOPE_IDENTITY();
 
@@ -181,9 +199,13 @@ INSERT INTO dbo.AVIV_PERMITS_FOR_RESTRICTION
          DATE_PERMIT_START, DATE_PERMIT_END, TIME_PERMIT_START, TIME_PERMIT_END,
          DATE_CREATED, DATE_UPDATED, LOGI_ACTIVE, IDNT_USER_UPDATE, LAST_REQUEST_UID)
 VALUES  (@RestrictionFutureId, @RestrictionTypeTrainee, @TestTrainee, 1,
-         DATEADD(DAY, 3, @Today), DATEADD(DAY, 10, @Today), CAST('08:00' AS DATETIME), CAST('12:00' AS DATETIME),
+         DATEADD(DAY, 3, @Today), DATEADD(DAY, 10, @Today), NULL, NULL,
          @Now, @Now, 1, @TestUser, @TestRequestUid);
 SET @InlineConditionsFutureId = SCOPE_IDENTITY();
+
+INSERT INTO dbo.AVIV_PERMITS_DAY
+        (IDNT_AVIV_PERMITS_FOR_RESTRICTION, NUMB_DAY_OF_WEEK, DATE_CREATED, DATE_UPDATED, LOGI_ACTIVE, IDNT_USER_UPDATE, LAST_REQUEST_UID)
+VALUES  (@InlineConditionsFutureId, @Friday, @Now, @Now, 1, @TestUser, @TestRequestUid);
 
 COMMIT TRANSACTION;
 
@@ -217,16 +239,17 @@ INSERT INTO @BothTraineesList (IDNT_GENERAL) VALUES (@TestTrainee), (@SecondTrai
 -- ===========================================
 -- Expected:
 --   set 1 (restrictions): 4 rows
---     R1: IsEnded 0, ConditionsRowId NULL, NumbDurationLimit 10, times NULL
---     R2: IsEnded 0, ConditionsRowId = R2 InlineConditions, NumbDurationLimit NULL, 16:00-18:00
+--     R1: IsEnded 0, ConditionsRowId NULL, NumbDurationLimit 10
+--     R2: IsEnded 0, ConditionsRowId = R2 InlineConditions, NumbDurationLimit NULL
 --     R3: IsEnded 1, ConditionsRowId NULL
---     R4: IsEnded 0 (future counts as not ended, C-11), ConditionsRowId = R4 InlineConditions, 08:00-12:00
---     every row: TextReason filled, TextFile = the test path, IdntUserApproval 999001
+--     R4: IsEnded 0 (future counts as not ended, C-11), ConditionsRowId = R4 InlineConditions
+--     every row: times NULL (W-11), TextReason filled, TextFile = the test path, IdntUserApproval 999001
 --   set 2 (devices, by ConditionsRowId): 2 rows - R2's conditions row -> 999001 and 999002 (ids only, E-8)
+--   set 3 (days, by ConditionsRowId):    3 rows - R2's conditions row -> 6 and 7; R4's conditions row -> 6 (W-2)
 EXEC dbo.SP_AVIV_GET_TRAINEE_RESTRICTIONS @IDNT_TRAINEE_LIST = @TraineeList;
 
 -- ===========================================
--- קריאה 2: חניך בלי הגבלות – שתי תוצאות ריקות, בלי שגיאה
+-- קריאה 2: חניך בלי הגבלות – שלוש תוצאות ריקות, בלי שגיאה
 -- ===========================================
 EXEC dbo.SP_AVIV_GET_TRAINEE_RESTRICTIONS @IDNT_TRAINEE_LIST = @SecondTraineeList;
 
@@ -253,21 +276,22 @@ DECLARE @TodayDateTime  DATETIME = @Today;
 DECLARE @Plus10         DATETIME = DATEADD(DAY, 10, @Today);
 DECLARE @Plus15         DATETIME = DATEADD(DAY, 15, @Today);
 DECLARE @Plus30         DATETIME = DATEADD(DAY, 30, @Today);
-DECLARE @Time17         DATETIME = CAST('17:00' AS DATETIME);
-DECLARE @Time19         DATETIME = CAST('19:00' AS DATETIME);
 
 DECLARE @NoDevices dbo.INT_TABLE;                                -- ריק = כל המכשירים
 DECLARE @Device2Twice dbo.INT_TABLE;                             -- כפילות מכוונת: הפרוצדורה מסירה אותה (A-1)
 INSERT INTO @Device2Twice (IDNT_GENERAL) VALUES (@TestDevice2), (@TestDevice2);
+DECLARE @NoDays dbo.INT_TABLE;                                   -- ריק = כל הימים
+DECLARE @FridayTwice dbo.INT_TABLE;                              -- כפילות מכוונת: הפרוצדורה מסירה אותה (W-7)
+INSERT INTO @FridayTwice (IDNT_GENERAL) VALUES (@Friday), (@Friday);
 DECLARE @EmptyTraineeList dbo.INT_TABLE;                         -- לדוגמת השגיאה 50400
 
 DECLARE @CreatedIds TABLE (CreatedId INT);
 
 -- ===========================================
--- שמירה 1: יצירה לשני חניכים, בלי משך ושעות, עם מכשיר כפול
+-- שמירה 1: יצירה לשני חניכים, הגבלה מלאה עם מכשיר כפול ובלי ימים
 -- ===========================================
--- Expected: 2 rows (one restriction per trainee, P-12); each has an inline conditions row (devices exist, T-2)
---           with ONE device row (the duplicate removed, A-1); NumbDurationLimit NULL; times NULL.
+-- Expected: 2 rows (one restriction per trainee, P-12); each has an inline permit row (devices exist, W-4)
+--           with ONE device row (the duplicate removed, A-1) and no day rows; NumbDurationLimit NULL; times NULL.
 SET @SaveRequestUid = NEWID();
 DELETE FROM @CreatedIds;
 
@@ -275,7 +299,8 @@ INSERT INTO @CreatedIds (CreatedId)
 EXEC dbo.SP_AVIV_CREATE_TRAINEE_RESTRICTION
      @IDNT_TRAINEE_LIST = @BothTraineesList,
      @DATE_RESTRICTION_START = @TodayDateTime, @DATE_RESTRICTION_END = @Plus15,
-     @NUMB_DURATION_LIMIT = NULL, @TIME_PERMIT_START = NULL, @TIME_PERMIT_END = NULL, @IDNT_DEVICE_LIST = @Device2Twice,
+     @NUMB_DURATION_LIMIT = NULL, @TIME_PERMIT_START = NULL, @TIME_PERMIT_END = NULL,
+     @IDNT_DEVICE_LIST = @Device2Twice, @NUMB_DAY_OF_WEEK_LIST = @NoDays,
      @TEXT_RESTRICTION_REASON = @SaveReason, @IDNT_USER_APPROVAL = @TestApprover, @TEXT_FILE = @SaveFile,
      @IDNT_USER = @TestUser, @REQUEST_UID = @SaveRequestUid;
 
@@ -286,7 +311,10 @@ SELECT  'Save 1 - create for two trainees, duplicate device' AS Scenario, CREATE
         INLINE_CONDITIONS.TIME_PERMIT_START, INLINE_CONDITIONS.TIME_PERMIT_END,              -- expected NULL
         (SELECT COUNT(*) FROM dbo.AVIV_PERMITS_DEVICE AS PERMIT_DEVICE
          WHERE PERMIT_DEVICE.IDNT_AVIV_PERMITS_FOR_RESTRICTION = INLINE_CONDITIONS.IDNT_AVIV_PERMITS_FOR_RESTRICTION
-           AND PERMIT_DEVICE.LOGI_ACTIVE = 1) AS DeviceRows                                  -- expected 1
+           AND PERMIT_DEVICE.LOGI_ACTIVE = 1) AS DeviceRows,                                 -- expected 1
+        (SELECT COUNT(*) FROM dbo.AVIV_PERMITS_DAY AS PERMIT_DAY
+         WHERE PERMIT_DAY.IDNT_AVIV_PERMITS_FOR_RESTRICTION = INLINE_CONDITIONS.IDNT_AVIV_PERMITS_FOR_RESTRICTION
+           AND PERMIT_DAY.LOGI_ACTIVE = 1) AS DayRows                                        -- expected 0
 FROM    @CreatedIds AS CREATED
 JOIN    dbo.AVIV_TRAINEE_RESTRICTION AS RESTRICTION
         ON RESTRICTION.IDNT_AVIV_TRAINEE_RESTRICTION = CREATED.CreatedId
@@ -298,9 +326,10 @@ LEFT JOIN dbo.AVIV_PERMITS_FOR_RESTRICTION AS INLINE_CONDITIONS
 ORDER BY CREATED.CreatedId;
 
 -- ===========================================
--- שמירה 2: יצירת "משך בלבד" – 20 דקות, בלי שעות ומכשירים
+-- שמירה 2: יצירת "משך בלבד" – 20 דקות, בלי חלון היתר
 -- ===========================================
--- Expected: 1 row, NumbDurationLimit 20 on the restriction row, InlineConditionsId NULL (no inline row, T-2).
+-- Expected: 1 row, NumbDurationLimit 20 on the restriction row, InlineConditionsId NULL (no inline row, W-4:
+--           a duration alone never creates one).
 SET @SaveRequestUid = NEWID();
 DELETE FROM @CreatedIds;
 
@@ -308,7 +337,8 @@ INSERT INTO @CreatedIds (CreatedId)
 EXEC dbo.SP_AVIV_CREATE_TRAINEE_RESTRICTION
      @IDNT_TRAINEE_LIST = @TraineeList,
      @DATE_RESTRICTION_START = @TodayDateTime, @DATE_RESTRICTION_END = @Plus10,
-     @NUMB_DURATION_LIMIT = 20, @TIME_PERMIT_START = NULL, @TIME_PERMIT_END = NULL, @IDNT_DEVICE_LIST = @NoDevices,
+     @NUMB_DURATION_LIMIT = 20, @TIME_PERMIT_START = NULL, @TIME_PERMIT_END = NULL,
+     @IDNT_DEVICE_LIST = @NoDevices, @NUMB_DAY_OF_WEEK_LIST = @NoDays,
      @TEXT_RESTRICTION_REASON = @SaveReason, @IDNT_USER_APPROVAL = @TestApprover, @TEXT_FILE = @SaveFile,
      @IDNT_USER = @TestUser, @REQUEST_UID = @SaveRequestUid;
 
@@ -325,10 +355,10 @@ LEFT JOIN dbo.AVIV_PERMITS_FOR_RESTRICTION AS INLINE_CONDITIONS
         AND INLINE_CONDITIONS.LOGI_ACTIVE = 1;
 
 -- ===========================================
--- שמירה 3: עדכון R2 – השעות והמכשירים מוסרים, ההגבלה נשארת מלאה
+-- שמירה 3: עדכון R2 – חלון ההיתר מוסר (בלי ימים ובלי מכשירים), ההגבלה נשארת מלאה
 -- ===========================================
--- Expected: Result 'OK'; the old row, its inline row and its devices are inactive; the new version has no
---           inline row (one active row for the restriction across all tables, T-7); the trainee is taken from
+-- Expected: Result 'OK'; the old row, its inline row, its devices and its days are inactive; the new version has
+--           no inline row (one active row for the restriction across all tables, T-7); the trainee is taken from
 --           the previous row (T-9).
 SET @SaveRequestUid = NEWID();
 DELETE FROM @CreatedIds;
@@ -337,19 +367,23 @@ INSERT INTO @CreatedIds (CreatedId)
 EXEC dbo.SP_AVIV_UPDATE_TRAINEE_RESTRICTION
      @IDNT_PREVIOUS = @RestrictionFullWithConditionsId,
      @DATE_RESTRICTION_START = @TodayDateTime, @DATE_RESTRICTION_END = @Plus30,
-     @NUMB_DURATION_LIMIT = NULL, @TIME_PERMIT_START = NULL, @TIME_PERMIT_END = NULL, @IDNT_DEVICE_LIST = @NoDevices,
+     @NUMB_DURATION_LIMIT = NULL, @TIME_PERMIT_START = NULL, @TIME_PERMIT_END = NULL,
+     @IDNT_DEVICE_LIST = @NoDevices, @NUMB_DAY_OF_WEEK_LIST = @NoDays,
      @TEXT_RESTRICTION_REASON = @SaveReason, @IDNT_USER_APPROVAL = @TestApprover, @TEXT_FILE = @SaveFile,
      @IDNT_USER = @TestUser, @REQUEST_UID = @SaveRequestUid;
 
 DECLARE @NewRestrictionFullId INT = (SELECT MIN(CreatedId) FROM @CreatedIds);
 
-SELECT  'Save 3 - update R2, hours and devices removed' AS Scenario,
+SELECT  'Save 3 - update R2, permit window removed' AS Scenario,
         @NewRestrictionFullId AS CreatedId,
         OLD_RESTRICTION.LOGI_ACTIVE AS OldRowActive,                                          -- expected 0
         OLD_INLINE_CONDITIONS.LOGI_ACTIVE AS OldInlineActive,                                 -- expected 0
         (SELECT COUNT(*) FROM dbo.AVIV_PERMITS_DEVICE AS PERMIT_DEVICE
          WHERE PERMIT_DEVICE.IDNT_AVIV_PERMITS_FOR_RESTRICTION = @InlineConditionsFullId
            AND PERMIT_DEVICE.LOGI_ACTIVE = 1) AS OldInlineActiveDevices,                      -- expected 0
+        (SELECT COUNT(*) FROM dbo.AVIV_PERMITS_DAY AS PERMIT_DAY
+         WHERE PERMIT_DAY.IDNT_AVIV_PERMITS_FOR_RESTRICTION = @InlineConditionsFullId
+           AND PERMIT_DAY.LOGI_ACTIVE = 1) AS OldInlineActiveDays,                            -- expected 0
         (SELECT COUNT(*) FROM dbo.AVIV_PERMITS_FOR_RESTRICTION AS NEW_INLINE_CONDITIONS
          WHERE NEW_INLINE_CONDITIONS.IDNT_AVIV_RESTRICTION_TABLE = @NewRestrictionFullId
            AND NEW_INLINE_CONDITIONS.CODE_RESTRICTION_TYPE = @RestrictionTypeTrainee
@@ -366,10 +400,11 @@ JOIN    dbo.AVIV_TRAINEE_RESTRICTION AS NEW_RESTRICTION
 WHERE   OLD_RESTRICTION.IDNT_AVIV_TRAINEE_RESTRICTION = @RestrictionFullWithConditionsId;
 
 -- ===========================================
--- שמירה 4: עדכון R1 – שעות נוספות, המשך נשאר 10
+-- שמירה 4: עדכון R1 – נוסף היתר ביום שישי (יום כפול), המשך נשאר 10
 -- ===========================================
--- Expected: the new row has NumbDurationLimit 10 (T-2), a new inline row with 17:00-19:00 and NULL duration,
---           no device rows; the old row is inactive.
+-- Expected: the new row has NumbDurationLimit 10 (T-2), a new inline row with NULL times and NULL duration,
+--           ONE day row (Friday; the duplicate removed, W-7) and no device rows; the old row is inactive.
+--           Reading (W-1): every call is capped at 10 minutes, except on Fridays, when there is no cap.
 SET @SaveRequestUid = NEWID();
 DELETE FROM @CreatedIds;
 
@@ -377,18 +412,22 @@ INSERT INTO @CreatedIds (CreatedId)
 EXEC dbo.SP_AVIV_UPDATE_TRAINEE_RESTRICTION
      @IDNT_PREVIOUS = @RestrictionDurationOnlyId,
      @DATE_RESTRICTION_START = @TodayDateTime, @DATE_RESTRICTION_END = @Plus30,
-     @NUMB_DURATION_LIMIT = 10, @TIME_PERMIT_START = @Time17, @TIME_PERMIT_END = @Time19, @IDNT_DEVICE_LIST = @NoDevices,
+     @NUMB_DURATION_LIMIT = 10, @TIME_PERMIT_START = NULL, @TIME_PERMIT_END = NULL,
+     @IDNT_DEVICE_LIST = @NoDevices, @NUMB_DAY_OF_WEEK_LIST = @FridayTwice,
      @TEXT_RESTRICTION_REASON = @SaveReason, @IDNT_USER_APPROVAL = @TestApprover, @TEXT_FILE = @SaveFile,
      @IDNT_USER = @TestUser, @REQUEST_UID = @SaveRequestUid;
 
 DECLARE @NewRestrictionDurationId INT = (SELECT MIN(CreatedId) FROM @CreatedIds);
 
-SELECT  'Save 4 - update R1, hours added' AS Scenario,
+SELECT  'Save 4 - update R1, Friday added' AS Scenario,
         @NewRestrictionDurationId AS CreatedId,
         NEW_RESTRICTION.NUMB_DURATION_LIMIT AS NewDuration,                                   -- expected 10
         NEW_INLINE_CONDITIONS.IDNT_AVIV_PERMITS_FOR_RESTRICTION AS NewInlineConditionsId,     -- expected set
-        NEW_INLINE_CONDITIONS.TIME_PERMIT_START, NEW_INLINE_CONDITIONS.TIME_PERMIT_END,       -- 17:00, 19:00
+        NEW_INLINE_CONDITIONS.TIME_PERMIT_START, NEW_INLINE_CONDITIONS.TIME_PERMIT_END,       -- expected NULL (W-11)
         NEW_INLINE_CONDITIONS.NUMB_DURATION_LIMIT AS InlineDuration,                          -- expected NULL (T-2)
+        (SELECT COUNT(*) FROM dbo.AVIV_PERMITS_DAY AS PERMIT_DAY
+         WHERE PERMIT_DAY.IDNT_AVIV_PERMITS_FOR_RESTRICTION = NEW_INLINE_CONDITIONS.IDNT_AVIV_PERMITS_FOR_RESTRICTION
+           AND PERMIT_DAY.LOGI_ACTIVE = 1) AS NewInlineDays,                                  -- expected 1
         (SELECT COUNT(*) FROM dbo.AVIV_PERMITS_DEVICE AS PERMIT_DEVICE
          WHERE PERMIT_DEVICE.IDNT_AVIV_PERMITS_FOR_RESTRICTION = NEW_INLINE_CONDITIONS.IDNT_AVIV_PERMITS_FOR_RESTRICTION
            AND PERMIT_DEVICE.LOGI_ACTIVE = 1) AS NewInlineDevices,                            -- expected 0
@@ -485,13 +524,15 @@ END CATCH;
 -- ===========================================
 -- Expected:
 --   set 1 (restrictions): 7 rows
---     trainee 998001 (6): R1's new version (10 min, ConditionsRowId set, 17:00-19:00), R2's new version
+--     trainee 998001 (6): R1's new version (10 min, ConditionsRowId set), R2's new version
 --       (NULL duration, ConditionsRowId NULL), R3 (IsEnded 1), R4 (future, ConditionsRowId set), the Save 1 row
---       (ConditionsRowId set, times NULL), the Save 2 row (20 min, ConditionsRowId NULL)
+--       (ConditionsRowId set), the Save 2 row (20 min, ConditionsRowId NULL); times NULL in every row
 --     trainee 998002 (1): the Save 1 row
 --     not returned: the replaced versions of R1 and R2 (LOGI_ACTIVE 0)
 --   set 2 (devices, by ConditionsRowId): 2 rows - device 999002 for each of the two Save 1 conditions rows.
---     Not returned: R2's old devices (inactive); R1-new and R4 have hours only.
+--     Not returned: R2's old devices (inactive); R1-new and R4 have days only.
+--   set 3 (days, by ConditionsRowId): 2 rows - 6 for R1's new conditions row, 6 for R4's conditions row.
+--     Not returned: R2's old days (inactive).
 EXEC dbo.SP_AVIV_GET_TRAINEE_RESTRICTIONS @IDNT_TRAINEE_LIST = @BothTraineesList;
 
 -- ===========================================

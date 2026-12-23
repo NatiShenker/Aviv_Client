@@ -11,10 +11,11 @@ GO
 -- Author:        Aviv service
 -- Create date:   09-11-26
 -- Description:   שליפת ההיסטוריה המלאה של "הגבלות לחניך" של חניכים – כל השורות הפעילות (LOGI_ACTIVE = 1),
---                גם אלה שהסתיימו (B-5). שתי תוצאות, מורכבות לתשובה אחת בסרביס (T-6, 02-architecture.md §3):
---                1 ההגבלות (שורת ההגבלה + שורת התנאים הפנימית + נתיב הקובץ), 2 המכשירים של שורות התנאים.
---                I-19: הדגל IsEnded ומזהה שורת התנאים (ConditionsRowId) מחושבים כאן, והסרביס מעביר אותם כמו שהם.
---                T-2: משך השיחה יושב על שורת ההגבלה; השעות והמכשירים על השורה הפנימית, שקיימת רק כשיש אותם.
+--                גם אלה שהסתיימו (B-5). שלוש תוצאות, מורכבות לתשובה אחת בסרביס (T-6, W-8, 02-architecture.md §3):
+--                1 ההגבלות (שורת ההגבלה + שורת ההיתר הצמודה + נתיב הקובץ), 2 המכשירים של השורות הצמודות, 3 הימים שלהן.
+--                I-19: הדגל IsEnded ומזהה השורה הצמודה (ConditionsRowId) מחושבים כאן, והסרביס מעביר אותם כמו שהם.
+--                T-2, W-4: משך השיחה יושב על שורת ההגבלה; חלון ההיתר (ימים, מכשירים, ושעות ברשומות ישנות) על השורה
+--                הצמודה, שקיימת רק כשהוגדר בו משהו.
 --                I-22: שם הגורם המאשר מצורף מ-ODSINTERNALDATA..A_WORKERS.
 -- =============================================
 CREATE OR ALTER PROCEDURE [dbo].[SP_AVIV_GET_TRAINEE_RESTRICTIONS]
@@ -48,7 +49,7 @@ BEGIN
     FROM    dbo.AVIV_TRAINEE_RESTRICTION AS RESTRICTION (NOLOCK)
     JOIN    @IDNT_TRAINEE_LIST AS TRAINEE_LIST
             ON TRAINEE_LIST.IDNT_GENERAL = RESTRICTION.IDNT_TRAINEE
-    -- D-2, D-3, T-2: שעות ומכשירים יושבים בשורת היתר צמודה עם הדגל LOGI_RESTRICTION_INLINE_PERMIT = 1; בלי שעות ומכשירים אין שורה
+    -- D-2, D-3, W-4: חלון ההיתר יושב בשורת היתר צמודה עם הדגל LOGI_RESTRICTION_INLINE_PERMIT = 1; בלי חלון אין שורה
     LEFT JOIN dbo.AVIV_PERMITS_FOR_RESTRICTION AS INLINE_CONDITIONS (NOLOCK)
             ON  INLINE_CONDITIONS.IDNT_AVIV_RESTRICTION_TABLE = RESTRICTION.IDNT_AVIV_TRAINEE_RESTRICTION
             AND INLINE_CONDITIONS.CODE_RESTRICTION_TYPE = @RestrictionTypeTrainee
@@ -59,7 +60,7 @@ BEGIN
     -- ===========================================
     -- תוצאה 1: ההגבלות (TraineeRestrictionRow)
     -- ===========================================
-    -- ConditionsRowId: שורת התנאים הצמודה, שאליה שייכים המכשירים של תוצאה 2; NULL כשאין שעות ומכשירים
+    -- ConditionsRowId: שורת ההיתר הצמודה, שאליה שייכים המכשירים של תוצאה 2 והימים של תוצאה 3; NULL כשאין חלון היתר
     SELECT  KEYS.TraineeRestrictionId                       AS Id,
             CAST(CASE WHEN CAST(RESTRICTION.DATE_RESTRICTION_END AS DATE) < @Today THEN 1 ELSE 0 END AS BIT) AS IsEnded,
             KEYS.InlineConditionsId                         AS ConditionsRowId,
@@ -100,5 +101,17 @@ BEGIN
             ON PERMIT_DEVICE.IDNT_AVIV_PERMITS_FOR_RESTRICTION = KEYS.InlineConditionsId
     WHERE   KEYS.InlineConditionsId IS NOT NULL
       AND   PERMIT_DEVICE.LOGI_ACTIVE = 1;
+
+    -- ===========================================
+    -- תוצאה 3: ימים של שורות התנאים (DayRow)
+    -- ===========================================
+    -- W-2, W-8: ימי השבוע של חלון ההיתר, 1 = ראשון עד 7 = שבת, כמו שהם נשמרו; אותו מפתח כמו המכשירים
+    SELECT  PERMIT_DAY.IDNT_AVIV_PERMITS_FOR_RESTRICTION    AS ConditionsRowId,
+            PERMIT_DAY.NUMB_DAY_OF_WEEK                     AS NumbDayOfWeek
+    FROM    #Restrictions AS KEYS
+    JOIN    dbo.AVIV_PERMITS_DAY AS PERMIT_DAY (NOLOCK)
+            ON PERMIT_DAY.IDNT_AVIV_PERMITS_FOR_RESTRICTION = KEYS.InlineConditionsId
+    WHERE   KEYS.InlineConditionsId IS NOT NULL
+      AND   PERMIT_DAY.LOGI_ACTIVE = 1;
 END
 GO

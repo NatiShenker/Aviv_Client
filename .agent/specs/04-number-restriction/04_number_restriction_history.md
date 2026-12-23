@@ -49,8 +49,8 @@ DetailGrid, two columns (right column first). The number, type tag, dates and st
 | Row | Right | Left |
 |---|---|---|
 | 1 | `"סוג"` (Type) – type label, permit or restriction variant ([overview §3](04_number_restriction_overview.md)), full width | |
-| 2 (permits only) | `"חל על הגבלה"` (Applies to restriction; decided 2026-10-21) – `"{scope label} · {range}"`, full width | |
-| 3 | `"שעות מותרות"` – hours value; LTR when set | `"מכשירים מותרים"` – 1 device → its label; more → `"{n} מכשירים"`; or the default value |
+| 2 (permits only) | `"חל על הגבלה"` (Applies to restriction; decided 2026-10-21), full width – `"{scope label} · {range}"`, and under it, each on its own line: the restriction's type (`"הגבלה מלאה"` / `"הגבלת משך שיחה - עד X דק׳"`) and, when the restriction has a permit window, `"היתר בתוך ההגבלה: {window line}"` ([overview §3](04_number_restriction_overview.md)) | |
+| 3 | The record's permit window as one line, full width ([03 overview §3.3](../03-trainee-restriction/03_trainee_restriction_overview.md#33-permit-window-line)). Label by record type: `"היתר"` (restriction) / `"תנאי ההיתר"` (permit) **(the permit label is proposed)** | |
 | 4 | `"גורם מאשר"` – name or `"לא צוין"` | |
 | 5 | `"פירוט"` – full width, **only when not empty** | |
 
@@ -58,16 +58,17 @@ There is no `"סיבה"` row: the server does not return the reason while it is 
 
 Below the grid: outline button `"עריכה"` with edit icon – or, on an ended record, `"יצירת היתר דומה"` / `"יצירת הגבלה דומה"` (decided 2026-10-21) with a copy icon (an ended record cannot be edited, [00 §3.22](../00_foundations.md)).
 
-**Default values for hours and devices:**
+**The window line** (row 3; decided 2026-12-15 – one row replaces "שעות מותרות" / "מכשירים מותרים"): the parts that are set, joined with `" · "` – days, hours, devices.
 
-- Permit: unset hours → `"כל היום"`; unset devices → `"כל המכשירים"`.
-- Restriction: same rule as the trainee restriction ([03 overview §3.2](../03-trainee-restriction/03_trainee_restriction_overview.md#32-open-by-default-rule)) – `"לא הוגדרו"` only for a full restriction with nothing permitted.
+- Restriction: e.g. `"שישי · 16:00-18:00 · טלפון משרד"`; with days only, `"שישי · כל היום"`; with no window, `"לא הוגדר"` **(proposed)** – in both restriction types.
+- Permit: the hours part is always there – `"כל היום"` when no hours are set – so a permit with no conditions reads `"כל היום"`, and one with a device only `"כל היום · {device}"`.
+- One device is shown by its label and more as `"{n} מכשירים"`; the days are always listed by name.
 
 ---
 
 ## 4. Behavior & states
 
-- **Search** matches the trimmed query (substring) against: phone, full type label (`"היתר למספר"` / `"הגבלה למספר"`), type label (e.g. `"היתר עם הגבלת משך - עד 15 דק׳"`, non-breaking spaces count as spaces), scope label of the underlying restriction (permits), details, approver, hours value, devices value and every device label, date range (`DD/MM/YY-DD/MM/YY`), start and end dates (`YYYY-MM-DD`).
+- **Search** matches the trimmed query (substring) against: phone, full type label (`"היתר למספר"` / `"הגבלה למספר"`), type label (e.g. `"היתר עם הגבלת משך - עד 15 דק׳"`, non-breaking spaces count as spaces), the underlying restriction's scope label, type label and permit window (permits), details, approver, the record's window line (so every day name and the hours) and every device label, date range (`DD/MM/YY-DD/MM/YY`), start and end dates (`YYYY-MM-DD`).
 - **Empty list** and **no search match** both show `"לא נמצאו הגבלות או היתרים"`.
 - **Sort sheet rows:** as in [03 history §4](../03-trainee-restriction/03_trainee_restriction_history.md), except the status rows, in the masculine because the list holds restrictions and permits together: `"סטטוס: פעילים תחילה"` / `"סטטוס: שהסתיימו תחילה"` (decided 2026-10-21).
 
@@ -80,7 +81,7 @@ Below the grid: outline button `"עריכה"` with edit icon – or, on an ended
 | Screen opens; returning from the form | `POST PhoneExceptions/GetTraineePhoneRecords` (`PhoneExceptionsController`, 2026-11-09) | Request: `GetTraineePhoneRecordsRequest` (`idntTraineeList: [traineeId]`)<br>Response: `GetTraineePhoneRecordsResponse` (`records: TraineePhoneRecordDto[]`) – restrictions and permits in one list, the active versions only, active and ended, no paging |
 
 - Search and sort run on the client over `records`.
-- Display values come from `TraineePhoneRecordDto` (`TraineePhoneRestrictionRecordDto | TraineePhonePermitRecordDto`, told apart by the server's `isPermit` flag; the record key `permit-12` / `restriction-12` is derived from it); the status from `isEnded`; `"חל על הגבלה"` uses `record.sourceRestriction` (joined by the server from `AVIV_RESTRICTION_NUMBER`), whose `codeRestrictionScope` + `institutes` give the scope label ([overview §2.2](04_number_restriction_overview.md)).
+- Display values come from `TraineePhoneRecordDto` (`TraineePhoneRestrictionRecordDto | TraineePhonePermitRecordDto`, told apart by the server's `isPermit` flag; the record key `permit-12` / `restriction-12` is derived from it); the status from `isEnded`; `"חל על הגבלה"` uses `record.sourceRestriction` (joined by the server from `AVIV_RESTRICTION_NUMBER`), whose `codeRestrictionScope` + `institutes` give the scope label ([overview §2.2](04_number_restriction_overview.md)), and whose own conditions (`numbDurationLimit` and its permit window, [overview §2.3](04_number_restriction_overview.md)) give its type and window lines.
 
 ---
 

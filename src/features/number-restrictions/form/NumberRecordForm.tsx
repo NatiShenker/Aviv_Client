@@ -1,4 +1,5 @@
 import CallDetailsBlock from "@/features/records/form/call-conditions/CallDetailsBlock";
+import { PERMIT_WINDOW_FIELDS } from "@/features/records/form/call-conditions/callConditionsLogic";
 import PermittedConditionsBlock from "@/features/records/form/call-conditions/PermittedConditionsBlock";
 import DecisionBlock from "@/features/records/form/decision/DecisionBlock";
 import type { AsyncResource } from "@/shared/hooks/useAsyncResource";
@@ -8,7 +9,12 @@ import type { TraineePhoneRecordDto } from "@/types/phone-exceptions.schema";
 import { NUMBER_RESTRICTIONS_TEXTS } from "../numberRestrictionsTexts";
 import ActionTypeBlock from "./ActionTypeBlock";
 import LockedNumberCard from "./LockedNumberCard";
-import { NUMBER_RECORD_FIELD_IDS, permitDateBounds, shouldShowDetailBlocks } from "./numberRecordFormLogic";
+import {
+  NUMBER_RECORD_FIELD_IDS,
+  permitDateBounds,
+  permitDurationFloor,
+  shouldShowDetailBlocks,
+} from "./numberRecordFormLogic";
 import type { SourceRestrictionOptionsListComponent } from "./source-restriction/SourceRestrictionPicker";
 import type { NumberRecordFormController } from "./useNumberRecordForm";
 
@@ -18,7 +24,11 @@ export const NUMBER_RECORD_FORM_ID = "number-record-form";
 const TEXTS = NUMBER_RESTRICTIONS_TEXTS.form;
 
 const DETAILS_FIELD_IDS = { dates: NUMBER_RECORD_FIELD_IDS.dates, duration: NUMBER_RECORD_FIELD_IDS.duration };
-const CONDITIONS_FIELD_IDS = { hours: NUMBER_RECORD_FIELD_IDS.hours, devices: NUMBER_RECORD_FIELD_IDS.devices };
+const CONDITIONS_FIELD_IDS = {
+  days: NUMBER_RECORD_FIELD_IDS.days,
+  hours: NUMBER_RECORD_FIELD_IDS.hours,
+  devices: NUMBER_RECORD_FIELD_IDS.devices,
+};
 const DECISION_FIELD_IDS = {
   reason: NUMBER_RECORD_FIELD_IDS.reason,
   details: NUMBER_RECORD_FIELD_IDS.details,
@@ -75,6 +85,7 @@ export default function NumberRecordForm({
           touchedDates={state.touchedDates}
           errors={{ dates: errors.dates, duration: errors.duration }}
           dateBounds={permitDateBounds(state)}
+          durationFloorMinutes={permitDurationFloor(state)}
           fieldIds={DETAILS_FIELD_IDS}
           onStartDateChange={form.changeStartDate}
           onEndDateChange={form.changeEndDate}
@@ -82,15 +93,17 @@ export default function NumberRecordForm({
           onDurationTextChange={form.changeDurationText}
         />
         <PermittedConditionsBlock
-          title={TEXTS.conditionsBlock.title}
+          title={TEXTS.conditionsBlock.title[recordType]}
           ruleKind={recordType}
+          windowFields={PERMIT_WINDOW_FIELDS.numberRecord}
           values={values}
-          errors={{ hours: errors.hours, devices: errors.devices }}
+          errors={{ days: errors.days, hours: errors.hours, devices: errors.devices }}
           openConditions={state.openConditions}
           onToggleCondition={form.toggleCondition}
           devices={devices}
           wings={wings}
           fieldIds={CONDITIONS_FIELD_IDS}
+          onWeekDaysChange={form.changeWeekDays}
           onStartTimeChange={form.changeStartTime}
           onEndTimeChange={form.changeEndTime}
           onDeviceIdsChange={form.changeDeviceIds}

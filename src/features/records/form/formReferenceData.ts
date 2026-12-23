@@ -11,7 +11,7 @@ export function useReasons(listKey: ReasonListKey): AsyncResource<LookupItem<num
   return useAsyncResource({ requestKey: listKey, load: getReasons, readCache: getCachedReasons });
 }
 
-/** מכשירי הפנימייה ל"מכשירים מותרים". בדרך כלל כבר נטענו ברקע אחרי רשימת החניכים (ספק 00 §6) */
+/** מכשירי הפנימייה לשורת "מכשירים" בחלון ההיתר. בדרך כלל כבר נטענו ברקע אחרי רשימת החניכים (ספק 00 §6) */
 export function useInstituteDevices(instituteId: number | null): AsyncResource<DeviceDto[]> {
   return useAsyncResource({
     requestKey: instituteId,

@@ -2,6 +2,8 @@
 
 // בקשות "הגבלות והיתרים למספר" (פיצ'ר 04), בשמות בסגנון ה-DB כמו שאר הסרביס (A-7).
 // תאריכים ושעות כמחרוזות "yyyy-MM-dd" / "HH:mm" (A-8). TextFileName לתצוגה בלבד; הפרוצדורות מקבלות @TEXT_FILE בלבד (D-13).
+// W-1: הימים (NumbDayOfWeekList, 1 = ראשון עד 7 = שבת), השעות והמכשירים הם חלון אחד, והשדות חלים יחד. בהגבלה – החלון שבו
+// ההגבלה לא חלה; בהיתר – התנאים שבהם ההיתר חל. שדה ריק אינו מצמצם את החלון.
 
 /// <summary>POST PhoneExceptions/GetTraineePhoneRecords – ההיסטוריה המלאה של חניכים (B-5).</summary>
 public record GetTraineePhoneRecordsRequestDto(int[] IdntTraineeList);
@@ -22,6 +24,7 @@ public record CreateTraineeRestrictionNumberRequestDto(
     string DateRestrictionStart,
     string DateRestrictionEnd,
     int? NumbDurationLimit,
+    int[] NumbDayOfWeekList,
     string? TimePermitStart,
     string? TimePermitEnd,
     int[] IdntDeviceList,
@@ -40,6 +43,7 @@ public record UpdateTraineeRestrictionNumberRequestDto(
     string DateRestrictionStart,
     string DateRestrictionEnd,
     int? NumbDurationLimit,
+    int[] NumbDayOfWeekList,
     string? TimePermitStart,
     string? TimePermitEnd,
     int[] IdntDeviceList,
@@ -51,6 +55,7 @@ public record UpdateTraineeRestrictionNumberRequestDto(
 
 /// <summary>
 /// POST PhoneExceptions/CreateTraineePhonePermit – "היתר למספר" לחניכים על הגבלת מקור אחת (D-4).
+/// W-10: על הגבלת משך, היתר עם משך חייב להיות ארוך ממנה – נבדק בפרוצדורה (400 numbDurationLimit); "היתר מלא" מותר תמיד.
 /// C-6: IdntInstitution נדרש לבדיקה שהגבלה כללית המצומצמת לפנימיות חלה על החניכים; null מדלג על הבדיקה.
 /// CodePermitReason – קוד הסיבה מהרשימה הסגורה; מתקבל ועובר לפרוצדורה, לא נשמר עד שתהיה עמודה (I-23, Q-12).
 /// </summary>
@@ -61,6 +66,7 @@ public record CreateTraineePermitRequestDto(
     string DatePermitStart,
     string DatePermitEnd,
     int? NumbDurationLimit,
+    int[] NumbDayOfWeekList,
     string? TimePermitStart,
     string? TimePermitEnd,
     int[] IdntDeviceList,
@@ -79,6 +85,7 @@ public record UpdateTraineePermitRequestDto(
     string DatePermitStart,
     string DatePermitEnd,
     int? NumbDurationLimit,
+    int[] NumbDayOfWeekList,
     string? TimePermitStart,
     string? TimePermitEnd,
     int[] IdntDeviceList,

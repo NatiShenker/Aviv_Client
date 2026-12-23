@@ -4,16 +4,40 @@ using Aviv_Service.Utils;
 namespace Aviv_Service.Services;
 
 /// <summary>
-/// החלקים שכל assembler מרכיב אותו דבר מתוך שורות הפרוצדורות (T-12): מכשירים, פנימיות, המאשר וקובץ האישור.
+/// החלקים שכל assembler מרכיב אותו דבר מתוך שורות הפרוצדורות (T-12): מכשירים, ימים, פנימיות, המאשר וקובץ האישור.
 /// TI-7: ToInstitutes משמש היום רק את 04 ויושב כאן ליד אחיו.
 /// </summary>
 public static class RecordPartsAssembler
 {
-    /// <summary>E-8: מזהי המכשירים בלבד; השם נבנה ב-SP_AVIV_GET_DEVICES והקליינט מאתר אותו ברשימת המכשירים שבידו.</summary>
-    public static List<int> ToDeviceIds(IEnumerable<DeviceRow> devices)
+    /// <summary>
+    /// מזהי המכשירים של שורת תנאים אחת (D-2). בלי שורה – לרשומה אין חלון היתר (W-4), והרשימה ריקה.
+    /// E-8: מזהים בלבד; השם נבנה ב-SP_AVIV_GET_DEVICES והקליינט מאתר אותו ברשימת המכשירים שבידו.
+    /// </summary>
+    public static List<int> ToDeviceIds(ILookup<int, DeviceRow> devicesByConditionsRowId, int? conditionsRowId)
     {
-        return devices
+        if (conditionsRowId is not int rowId)
+        {
+            return [];
+        }
+
+        return devicesByConditionsRowId[rowId]
             .Select(device => device.DeviceId)
+            .ToList();
+    }
+
+    /// <summary>
+    /// ימי השבוע של שורת תנאים אחת (W-2), 1 = ראשון עד 7 = שבת, בסדר השבוע. בלי שורה – לרשומה אין חלון היתר (W-4), והרשימה ריקה.
+    /// </summary>
+    public static List<int> ToDayNumbers(ILookup<int, DayRow> daysByConditionsRowId, int? conditionsRowId)
+    {
+        if (conditionsRowId is not int rowId)
+        {
+            return [];
+        }
+
+        return daysByConditionsRowId[rowId]
+            .Select(day => day.NumbDayOfWeek)
+            .OrderBy(dayNumber => dayNumber)
             .ToList();
     }
 

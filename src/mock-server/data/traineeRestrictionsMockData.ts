@@ -1,4 +1,3 @@
-import type { TimeString } from "@/types/common.schema";
 import type { TraineeRestrictionRecordDto } from "@/types/trainee-restrictions.schema";
 import { daysFromToday } from "../mockDates";
 import { DEVICES_MOCK_DATA } from "./devicesMockData";
@@ -11,18 +10,20 @@ import {
   type TraineeMockRecord,
 } from "./traineesMockData";
 
-interface PermittedHours {
-  startTime: TimeString;
-  endTime: TimeString;
-}
+// ימי השבוע כפי שהם נשמרים ב-NUMB_DAY_OF_WEEK: 1 = ראשון עד 7 = שבת
+const FRIDAY = 6;
+const SATURDAY = 7;
 
-/** תנאי ההגבלה, בלי התאריכים */
+/**
+ * תנאי ההגבלה, בלי התאריכים. הימים והמכשירים הם חלון ההיתר שבתוך ההגבלה - החלון שבו היא לא חלה.
+ * בהגבלה לחניך אין שעות (ספק 03 overview §2.1)
+ */
 interface RestrictionTerms {
   /** null = הגבלה מלאה; מספר = הגבלת משך שיחה בדקות */
   durationMinutes: number | null;
-  /** היתר שעות בתוך ההגבלה. null = לא הוגדרו שעות */
-  permittedHours: PermittedHours | null;
-  /** כמה ממכשירי הפנימייה מותרים. 0 = לא הוגדרו מכשירים */
+  /** ימי השבוע של חלון ההיתר. ריק = לא הוגדרו ימים */
+  permittedDays: number[];
+  /** כמה ממכשירי הפנימייה בחלון ההיתר. 0 = לא הוגדרו מכשירים */
   permittedDeviceCount: number;
   /** הפירוט החופשי (TEXT_RESTRICTION_REASON) */
   details: string;
@@ -53,27 +54,27 @@ const CURRENT_RESTRICTION_SCHEDULES: CurrentRestrictionSchedule[] = [
     durationMinutes: null,
     startDaysFromToday: -5,
     endDaysFromToday: 10,
-    permittedHours: null,
+    permittedDays: [],
     permittedDeviceCount: 0,
     details: "",
   },
   {
-    description: "הגבלת משך שיחה פעילה, בשעות אחר הצהריים",
+    description: "הגבלת משך שיחה פעילה, עם היתר בסוף השבוע",
     appliesTo: { every: 8, offset: 5 },
     durationMinutes: 15,
     startDaysFromToday: -2,
     endDaysFromToday: 20,
-    permittedHours: { startTime: "16:00", endTime: "18:00" },
+    permittedDays: [FRIDAY, SATURDAY],
     permittedDeviceCount: 0,
     details: "לפי החלטת צוות הטיפול. ייבחן מחדש בסוף התקופה.",
   },
   {
-    description: "הגבלה עתידית עם היתר שעות ומכשירים",
+    description: "הגבלה מלאה עתידית, עם היתר לפי יום ומכשירים",
     appliesTo: { every: 11, offset: 7 },
     durationMinutes: null,
     startDaysFromToday: 3,
     endDaysFromToday: 10,
-    permittedHours: { startTime: "08:00", endTime: "12:00" },
+    permittedDays: [FRIDAY],
     permittedDeviceCount: 2,
     details: "",
   },
@@ -82,26 +83,27 @@ const CURRENT_RESTRICTION_SCHEDULES: CurrentRestrictionSchedule[] = [
 // ── הגבלות שהסתיימו: ההיסטוריה של רוב החניכים ──
 // כל חניך מקבל וריאציות אחרות לפי המיקום שלו ברשימה, כדי שכל ערך תצוגה יופיע
 const ENDED_RESTRICTION_VARIANTS: RestrictionTerms[] = [
-  { durationMinutes: null, permittedHours: null, permittedDeviceCount: 0, details: "" },
+  { durationMinutes: null, permittedDays: [], permittedDeviceCount: 0, details: "" },
   {
     durationMinutes: null,
-    permittedHours: { startTime: "17:00", endTime: "19:00" },
+    permittedDays: [FRIDAY, SATURDAY],
     permittedDeviceCount: 0,
     details: "",
   },
   {
     durationMinutes: null,
-    permittedHours: null,
+    permittedDays: [],
     permittedDeviceCount: 1,
     details: "שיחות מותרות רק מטלפון משרד הפנימייה.",
   },
+  // הגבלת משך עם חלון היתר: מחוץ לחלון השיחות מוגבלות במשך, ובתוכו אין הגבלת משך
   {
     durationMinutes: 10,
-    permittedHours: { startTime: "16:00", endTime: "18:00" },
+    permittedDays: [FRIDAY],
     permittedDeviceCount: 2,
     details: "לפי בקשת ההורים, בתיאום עם רכז החינוך.",
   },
-  { durationMinutes: 20, permittedHours: null, permittedDeviceCount: 0, details: "" },
+  { durationMinutes: 20, permittedDays: [], permittedDeviceCount: 0, details: "" },
 ];
 
 // ── חניכי התצוגה (הראשונים ברשימה): הגבלה פעילה ועתידית, והיסטוריה מלאה ──
@@ -110,7 +112,7 @@ const SHOWCASE_CURRENT_SCHEDULES: (RestrictionTerms & RestrictionDates)[] = [
     durationMinutes: 10,
     startDaysFromToday: -3,
     endDaysFromToday: 12,
-    permittedHours: { startTime: "17:00", endTime: "19:00" },
+    permittedDays: [FRIDAY],
     permittedDeviceCount: 1,
     details: "הגבלת משך זמנית, עד לשיחת המשוב.",
   },
@@ -118,7 +120,7 @@ const SHOWCASE_CURRENT_SCHEDULES: (RestrictionTerms & RestrictionDates)[] = [
     durationMinutes: null,
     startDaysFromToday: 14,
     endDaysFromToday: 21,
-    permittedHours: null,
+    permittedDays: [],
     permittedDeviceCount: 0,
     details: "",
   },
@@ -178,7 +180,7 @@ function seedsForTrainee(trainee: TraineeMockRecord, traineeIndex: number): Rest
   return [...currentSeeds, ...endedSeeds];
 }
 
-/** מזהי המכשירים המותרים (E-8: הרשומה מחזיקה מזהים בלבד) - הראשונים מבין מכשירי הפנימייה */
+/** מזהי המכשירים של חלון ההיתר (E-8: הרשומה מחזיקה מזהים בלבד) - הראשונים מבין מכשירי הפנימייה */
 function permittedDeviceIds(instituteId: number, count: number): number[] {
   return DEVICES_MOCK_DATA.filter((device) => device.idntInstitution === instituteId)
     .slice(0, count)
@@ -199,8 +201,10 @@ function buildRestrictionRecord(
     dateStart,
     dateEnd,
     numbDurationLimit: terms.durationMinutes,
-    timePermitStart: terms.permittedHours?.startTime ?? null,
-    timePermitEnd: terms.permittedHours?.endTime ?? null,
+    // בהגבלה לחניך אין שעות; השדות נשארים בחוזה המשותף
+    timePermitStart: null,
+    timePermitEnd: null,
+    numbDayOfWeekList: terms.permittedDays,
     idntDeviceList: permittedDeviceIds(trainee.idntInstitution, terms.permittedDeviceCount),
     ...decision,
     ...buildAuditMetadata(dateEnd, dates.startDaysFromToday, decision.approver.id),

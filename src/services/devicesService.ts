@@ -10,7 +10,7 @@ import type {
 // המכשירים כמעט לא משתנים, ולכן נשמרים עד רענון הדף (ספק 00 §6). המפתח הוא הפנימייה
 const devicesCache = createQueryCache<number[], DeviceDto[]>(idsKey);
 
-/** מכשירי הפנימייה: לבחירת "מכשירים מותרים" בטפסים, ולשמות המכשירים ברשומות ההיסטוריה (E-8) */
+/** מכשירי הפנימייה: לבחירת המכשירים של חלון ההיתר בטפסים, ולשמות המכשירים ברשומות ההיסטוריה (E-8) */
 export async function getInstituteDevices(instituteId: number): Promise<DeviceDto[]> {
   const request: GetInstituteDevicesRequest = { idntInstitutionList: [instituteId], idntWingList: [] };
   const devices = await serviceClient.post<GetInstituteDevicesResponse>(

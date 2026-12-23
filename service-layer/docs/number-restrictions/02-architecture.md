@@ -10,6 +10,8 @@ Amended on 2026-11-09 by feature 03 (decisions T-12 and T-13 in [../trainee-rest
 
 Amended on 2026-11-09 by the client alignment (decisions.md I-22, I-23): the record SELECTs of the history procedure join the approver name from `ODSINTERNALDATA..A_WORKERS` (`ApproverName` on `PhoneRecordRow`), and the four save requests carry a reason code by action (`CodeRestrictionReason` / `CodePermitReason`, validated > 0) that reaches the procedures as `@CODE_RESTRICTION_REASON` / `@CODE_PERMIT_REASON` and is not written until the DBA adds the columns. The affected rows below carry an "amended 2026-11-09" note.
 
+Amended on 2026-12-23 by the permit-window model (decisions.md section W): the fields a restriction carries beside its type are one permit window in which it does not apply; the days of the week join the hours and the devices (`AVIV_PERMITS_DAY`, `NumbDayOfWeekList`); the duration of a number restriction moved to its parent row; both read procedures return five result sets and the source restriction's own conditions; and a permit on a duration restriction must be longer than it. The affected rows and sections below carry an "amended 2026-12-23" note.
+
 Scope: the server side of feature 04 ("הגבלות והיתרים למספר") – six HTTP actions, six stored procedures, the service layers, the contracts and the error handling. Phase 3 (implementation) starts from this document in a fresh session, after an explicit go-ahead.
 
 ---
@@ -49,14 +51,14 @@ The stored procedures live in `stored-procedures/number-restrictions/`, one file
 
 | Action | Procedure | Parameters | Result sets |
 |---|---|---|---|
-| `POST GetTraineePhoneRecords` | `SP_AVIV_GET_TRAINEE_NUMBER_RESTRICTIONS_AND_PERMITS` | `@IDNT_TRAINEE_LIST dbo.INT_TABLE READONLY` | *(amended 2026-11-08, I-19)* 1 restrictions (`IsPermit = 0`: trainee row + parent + number + inline conditions row + file); 2 permits (`IsPermit = 1`, same aliases + source restriction summary + file); 3 devices of both, keyed by `ConditionsRowId`; 4 institutes of the source restrictions. Both record sets carry `IsEnded` |
-| `POST LookupPhoneRestrictionsForPermit` | `SP_AVIV_GET_RESTRICTIONS_FOR_PERMIT` | `@IDNT_TRAINEE INT`, `@IDNT_INSTITUTION INT`, `@PHONE_NUMBER_LIST VARCHAR(500)` (comma-separated, normalized numbers) | 1 applicable restrictions, not ended (general ones with no active institute link or with a link to the trainee's institute, and the trainee's own); 2 their institutes; 3 the trainee's existing permits on them, not ended; 4 devices of those permits |
-| `POST CreateTraineePhoneRestriction` | `SP_AVIV_CREATE_TRAINEE_RESTRICTION_NUMBER` | `@IDNT_TRAINEE_LIST INT_TABLE`, `@PHONE_NUMBER_LIST VARCHAR(500)`, `@DATE_RESTRICTION_START DATETIME`, `@DATE_RESTRICTION_END DATETIME`, `@NUMB_DURATION_LIMIT INT = NULL`, `@TIME_PERMIT_START DATETIME = NULL`, `@TIME_PERMIT_END DATETIME = NULL`, `@IDNT_DEVICE_LIST INT_TABLE`, `@TEXT_RESTRICTION_REASON VARCHAR(1000)`, `@IDNT_USER_APPROVAL INT`, `@TEXT_FILE NVARCHAR(500)`, `@IDNT_USER INT`, `@REQUEST_UID UNIQUEIDENTIFIER` | 1 created ids (`IDNT_AVIV_TRAINEE_RESTRICTION_NUMBER`, one per trainee × number) |
+| `POST GetTraineePhoneRecords` | `SP_AVIV_GET_TRAINEE_NUMBER_RESTRICTIONS_AND_PERMITS` | `@IDNT_TRAINEE_LIST dbo.INT_TABLE READONLY` | *(amended 2026-11-08, I-19; 2026-12-23, W-8, W-9)* 1 restrictions (`IsPermit = 0`: trainee row + parent, which holds the duration (W-3) + number + inline permit row + file); 2 permits (`IsPermit = 1`, same aliases + source restriction summary, including the restriction's own duration, hours and `SourceConditionsRowId` + file); 3 devices and 4 days of every conditions row – the inline rows of the restrictions, the permits, and the inline rows of the permits' source restrictions – keyed by `ConditionsRowId`; 5 institutes of the source restrictions. Both record sets carry `IsEnded` |
+| `POST LookupPhoneRestrictionsForPermit` | `SP_AVIV_GET_RESTRICTIONS_FOR_PERMIT` | `@IDNT_TRAINEE INT`, `@IDNT_INSTITUTION INT`, `@PHONE_NUMBER_LIST VARCHAR(500)` (comma-separated, normalized numbers) | *(amended 2026-12-23, W-8, W-9)* 1 applicable restrictions, not ended (general ones with no active institute link or with a link to the trainee's institute, and the trainee's own), each with its own duration, hours and `ConditionsRowId`; 2 their institutes; 3 the trainee's existing permits on them, not ended; 4 devices and 5 days of the restrictions' inline rows and of those permits, keyed by `ConditionsRowId` |
+| `POST CreateTraineePhoneRestriction` | `SP_AVIV_CREATE_TRAINEE_RESTRICTION_NUMBER` | `@IDNT_TRAINEE_LIST INT_TABLE`, `@PHONE_NUMBER_LIST VARCHAR(500)`, `@DATE_RESTRICTION_START DATETIME`, `@DATE_RESTRICTION_END DATETIME`, `@NUMB_DURATION_LIMIT INT = NULL`, `@TIME_PERMIT_START DATETIME = NULL`, `@TIME_PERMIT_END DATETIME = NULL`, `@IDNT_DEVICE_LIST INT_TABLE`, `@NUMB_DAY_OF_WEEK_LIST INT_TABLE` *(2026-12-23, W-6)*, `@TEXT_RESTRICTION_REASON VARCHAR(1000)`, `@IDNT_USER_APPROVAL INT`, `@TEXT_FILE NVARCHAR(500)`, `@IDNT_USER INT`, `@REQUEST_UID UNIQUEIDENTIFIER` | 1 created ids (`IDNT_AVIV_TRAINEE_RESTRICTION_NUMBER`, one per trainee × number) |
 | `PUT UpdateTraineePhoneRestriction` | `SP_AVIV_UPDATE_TRAINEE_RESTRICTION_NUMBER` | `@IDNT_PREVIOUS INT` (the previous trainee row), the same fields without the trainee and number lists | 1 the new id |
-| `POST CreateTraineePhonePermit` | `SP_AVIV_CREATE_TRAINEE_PERMIT_FOR_RESTRICTION_NUMBER` | `@IDNT_TRAINEE_LIST INT_TABLE`, `@IDNT_INSTITUTION INT = NULL` (C-6; `NULL` skips the institute-narrowing check), `@IDNT_AVIV_RESTRICTION_NUMBER INT`, `@DATE_PERMIT_START/END DATETIME`, `@NUMB_DURATION_LIMIT INT = NULL`, `@TIME_PERMIT_START/END DATETIME = NULL`, `@IDNT_DEVICE_LIST INT_TABLE`, `@TEXT_PERMIT_REASON VARCHAR(1000)`, `@IDNT_USER_APPROVAL INT`, `@TEXT_FILE NVARCHAR(500)`, `@IDNT_USER INT`, `@REQUEST_UID UNIQUEIDENTIFIER` | 1 created ids (`IDNT_AVIV_PERMITS_FOR_RESTRICTION`) |
+| `POST CreateTraineePhonePermit` | `SP_AVIV_CREATE_TRAINEE_PERMIT_FOR_RESTRICTION_NUMBER` | `@IDNT_TRAINEE_LIST INT_TABLE`, `@IDNT_INSTITUTION INT = NULL` (C-6; `NULL` skips the institute-narrowing check), `@IDNT_AVIV_RESTRICTION_NUMBER INT`, `@DATE_PERMIT_START/END DATETIME`, `@NUMB_DURATION_LIMIT INT = NULL`, `@TIME_PERMIT_START/END DATETIME = NULL`, `@IDNT_DEVICE_LIST INT_TABLE`, `@NUMB_DAY_OF_WEEK_LIST INT_TABLE` *(2026-12-23, W-6)*, `@TEXT_PERMIT_REASON VARCHAR(1000)`, `@IDNT_USER_APPROVAL INT`, `@TEXT_FILE NVARCHAR(500)`, `@IDNT_USER INT`, `@REQUEST_UID UNIQUEIDENTIFIER` | 1 created ids (`IDNT_AVIV_PERMITS_FOR_RESTRICTION`) |
 | `PUT UpdateTraineePhonePermit` | `SP_AVIV_UPDATE_TRAINEE_PERMIT_FOR_RESTRICTION_NUMBER` | `@IDNT_PREVIOUS INT` (the previous permit row), the same fields without the trainee list and the restriction id (taken from the previous row) | 1 the new id |
 
-Shared parameter rules: lists of ids are `dbo.INT_TABLE`; the list of phone numbers is one comma-separated `VARCHAR(500)` split with `STRING_SPLIT` (order is not a requirement, A-9); every string has an explicit size (A-10); the acting user and the request GUID come from the service (D-14, D-19). *(Amended 2026-11-09, I-23)* Every save procedure also takes the reason code right after its details parameter – `@CODE_RESTRICTION_REASON INT = NULL` (restrictions) / `@CODE_PERMIT_REASON INT = NULL` (permits) – accepted and not written until the DBA adds the columns of the same names.
+Shared parameter rules: lists of ids are `dbo.INT_TABLE`; the list of phone numbers is one comma-separated `VARCHAR(500)` split with `STRING_SPLIT` (order is not a requirement, A-9); every string has an explicit size (A-10); the acting user and the request GUID come from the service (D-14, D-19). *(Amended 2026-11-09, I-23)* Every save procedure also takes the reason code right after its details parameter – `@CODE_RESTRICTION_REASON INT = NULL` (restrictions) / `@CODE_PERMIT_REASON INT = NULL` (permits) – accepted and not written until the DBA adds the columns of the same names. *(Amended 2026-12-23, W-6)* Every save procedure also takes the days of the week as `@NUMB_DAY_OF_WEEK_LIST dbo.INT_TABLE READONLY`, right after `@IDNT_DEVICE_LIST`; an empty list means every day, and a call that omits the parameter passes an empty list.
 
 ---
 
@@ -67,8 +69,9 @@ In the spirit of `SP_AVIV_GET_LOCATIONS`, adapted where readability gains:
 - Header block: Author, Create date, Description (Hebrew). `SET NOCOUNT ON;`. Save procedures add `SET XACT_ABORT ON;` and wrap the work in `BEGIN TRANSACTION … COMMIT TRANSACTION`.
 - Sections separated by `-- ====` headers in Hebrew. The two update procedures use **identical section headers** for the parts that repeat ("החלפת גרסת האב", "הצבעה מחדש של ההיתרים"), so a diff shows drift (A-3).
 - `DECLARE @Today DATE = CAST(GETDATE() AS DATE);` once; every date comparison casts both sides to `DATE`, so the end day is inclusive (the columns stay `datetime`, A-8).
-- Times of day are stored on the base date `1900-01-01` (what SQL gives for `CAST('17:00' AS DATETIME)`); the hours window applies every day of the range, so no other date is meaningful.
-- Lists: `DROP TABLE IF EXISTS` then a temp table with a primary key when the list is joined more than once or needs `DISTINCT` (devices, phone numbers); a one-row TVP is joined directly.
+- Times of day are stored on the base date `1900-01-01` (what SQL gives for `CAST('17:00' AS DATETIME)`); the hours apply on every day of the window, so no other date is meaningful.
+- Lists: `DROP TABLE IF EXISTS` then a temp table with a primary key when the list is joined more than once or needs `DISTINCT` (devices, days, phone numbers); a one-row TVP is joined directly.
+- *(Amended 2026-12-23, W-4)* The inline permit row of a restriction is written only when its window has something in it: `@HasConditions` is hours or devices or days, never the duration, which goes to the parent row (W-3).
 - Business checks are one line each: `IF <condition> THROW 50409, 'fieldName', 1;` (section 5). With `XACT_ABORT ON` the transaction rolls back by itself.
 - Every `INSERT` and `UPDATE` writes `DATE_UPDATED = GETDATE()`, `IDNT_USER_UPDATE = @IDNT_USER`, `LAST_REQUEST_UID = @REQUEST_UID`; inserts also set `DATE_CREATED`, `LOGI_ACTIVE = 1`. `LAST_SUCCESS_REQUEST_UID` is never touched (D-19).
 - `(NOLOCK)` only in the two read procedures.
@@ -88,9 +91,11 @@ Two business outcomes beside success (A-2): **400** – the input is wrong, with
 | `UPDATE_TRAINEE_RESTRICTION_NUMBER` | The previous trainee row does not exist, is already replaced (`LOGI_ACTIVE = 0`) or has ended (`CAST(DATE_RESTRICTION_END AS DATE) < @Today`). Done as one claim: `UPDATE … SET LOGI_ACTIVE = 0 … WHERE IDNT = @IDNT_PREVIOUS AND LOGI_ACTIVE = 1 AND CAST(DATE_RESTRICTION_END AS DATE) >= @Today; IF @@ROWCOUNT = 0 THROW 50409, 'idntPrevious', 1;` | 409 `idntPrevious` |
 | `CREATE_TRAINEE_PERMIT_…` | The source restriction is not active, has ended, or does not apply to the trainee (general with no active institute link; general with a link to `@IDNT_INSTITUTION`; or the trainee's own). | 409 `idntAvivRestrictionNumber` |
 | | Permit dates outside the restriction's dates. | 400 `datePermitStart` |
+| | *(2026-12-23, W-10)* The permit has a duration, the restriction is a duration restriction, and the permit's duration is not longer than the restriction's. | 400 `numbDurationLimit` |
 | `UPDATE_TRAINEE_PERMIT_…` | The previous permit does not exist, is replaced, or has ended (claim as above). | 409 `idntPrevious` |
 | | Its restriction has ended (B-3). | 409 `idntAvivRestrictionNumber` |
 | | Permit dates outside the restriction's dates. | 400 `datePermitStart` |
+| | *(2026-12-23, W-10)* The same duration check as in the create. | 400 `numbDurationLimit` |
 | all saves | Required fields: empty trainee list, empty phone-number list (I-12). | 400 `idntTraineeList` / `phoneNumberList` |
 | all saves | *(amended 2026-11-08)* No CHECK constraints. Date order, duration 1–120, time pair and phone format are enforced by the request validator before the call (section 6). | – |
 
@@ -123,7 +128,8 @@ Runs before any database call; the first failing rule per field becomes `ApiExce
 | `IdntAvivRestrictionNumber` (permits) | > 0 |
 | `IdntPrevious` (updates) | > 0 |
 | `DateRestrictionStart/End`, `DatePermitStart/End` | present, format `yyyy-MM-dd`, end ≥ start |
-| `NumbDurationLimit` | null or 1–120 |
+| `NumbDurationLimit` | null or 1–120. *(2026-12-23, W-10)* A permit's duration against its restriction's is checked in the procedure, which is the only place that sees the restriction |
+| `NumbDayOfWeekList` *(2026-12-23, W-7)* | every value 1–7 (1 = Sunday), duplicates removed, a missing list is an empty one; empty = every day (`RequestRules.DistinctDaysOfWeek`) |
 | `TimePermitStart/End` | both null or both present, format `HH:mm`, end > start |
 | `IdntDeviceList` | all > 0, duplicates removed |
 | `TextRestrictionReason` / `TextPermitReason` (details) | not blank, ≤ 1000 characters |
@@ -169,7 +175,7 @@ public record UpdateTraineePermitRequestDto(
     string TextPermitReason, int IdntUserApproval, string TextFile, string? TextFileName);
 ```
 
-`TextFileName` is kept for display only (the orchestrator falls back to the last path segment); the procedures take `@TEXT_FILE` alone until `AVIV_FILE` gets a name column. *(Amended 2026-11-09, I-23)* The four save records also carry `int CodeRestrictionReason` (restrictions) / `int CodePermitReason` (permits), placed after the details field.
+`TextFileName` is kept for display only (the orchestrator falls back to the last path segment); the procedures take `@TEXT_FILE` alone until `AVIV_FILE` gets a name column. *(Amended 2026-11-09, I-23)* The four save records also carry `int CodeRestrictionReason` (restrictions) / `int CodePermitReason` (permits), placed after the details field. *(Amended 2026-12-23, W-6)* The four save records also carry `int[] NumbDayOfWeekList`, placed after `NumbDurationLimit`.
 
 ### 7.2 Responses (`Models/PhoneExceptionsResponses.cs`)
 
@@ -230,15 +236,18 @@ public class ApiErrorDto { public string Code { get; set; } = ""; public string 
 
 *(Amended 2026-11-08)* `CodeRestrictionScope` is the DECODE value as the procedure returns it; the client derives national / institute / trainee from it and from `Institutes` (C-9). `IsPermit` and `IsEnded` come from the procedure (I-19). No longer returned (I-20, C-10, C-12): `Type`, `TemporalStatus`, `IsActive`, `SyncStatus`, `Reason`, `InlinePermitId`, and `RequestUid` / `SyncStatus` of the mutation result.
 
+*(Amended 2026-12-23, W-6, W-9)* `TraineePhoneRecordDto` and `ExistingPermitDto` carry `List<int> NumbDayOfWeekList` next to the hours and `IdntDeviceList`, in week order. `SourceRestrictionSummaryDto` carries the restriction's own conditions: `int? NumbDurationLimit`, `List<int> NumbDayOfWeekList`, `string? TimePermitStart`, `string? TimePermitEnd`, `List<int> IdntDeviceList` – all empty for a general restriction, which is always full. On a restriction record `NumbDurationLimit` comes from the parent row (W-3) and the other three from its inline permit row.
+
 ### 7.3 Rows (`Models/PhoneExceptionsRows.cs`)
 
 | Class | Columns (aliases) | Produced by |
 |---|---|---|
-| `PhoneRecordRow` *(2026-11-08)* | `Id`, `IsPermit`, `IsEnded`, `RestrictionNumberId`, `ConditionsRowId?`, `TraineeId`, `PhoneNumberId`, `PhoneNumber`, `DateStart`, `DateEnd`, `NumbDurationLimit?`, `TimePermitStart?`, `TimePermitEnd?`, `TextReason`, `IdntUserApproval`, `ApproverName` *(2026-11-09, I-22)*, `IdntApprovedFile`, `TextFile`, `DateCreated`, `DateUpdated?`, `IdntUserUpdate`; permits only: `SourceCodeRestrictionScope`, `SourceDateStart`, `SourceDateEnd`, `SourceTextReason`, `SourceTraineeRestrictionNumberId?` | history sets 1 (restrictions) and 2 (permits), read into one list |
-| `SourceRestrictionRow` | `PhoneNumber`, `RestrictionNumberId`, `TraineeRestrictionNumberId?`, `PhoneNumberId`, `CodeRestrictionScope`, `DateStart`, `DateEnd`, `TextReason` | lookup set 1 |
-| `InstituteRow` | `RestrictionNumberId`, `InstituteId`, `InstituteName` | history set 4, lookup set 2 |
+| `PhoneRecordRow` *(2026-11-08)* | `Id`, `IsPermit`, `IsEnded`, `RestrictionNumberId`, `ConditionsRowId?`, `TraineeId`, `PhoneNumberId`, `PhoneNumber`, `DateStart`, `DateEnd`, `NumbDurationLimit?`, `TimePermitStart?`, `TimePermitEnd?`, `TextReason`, `IdntUserApproval`, `ApproverName` *(2026-11-09, I-22)*, `IdntApprovedFile`, `TextFile`, `DateCreated`, `DateUpdated?`, `IdntUserUpdate`; permits only: `SourceCodeRestrictionScope`, `SourceDateStart`, `SourceDateEnd`, `SourceTextReason`, `SourceTraineeRestrictionNumberId?`, and *(2026-12-23, W-9)* `SourceNumbDurationLimit?`, `SourceTimePermitStart?`, `SourceTimePermitEnd?`, `SourceConditionsRowId?` | history sets 1 (restrictions) and 2 (permits), read into one list |
+| `SourceRestrictionRow` | `PhoneNumber`, `RestrictionNumberId`, `TraineeRestrictionNumberId?`, `PhoneNumberId`, `CodeRestrictionScope`, `DateStart`, `DateEnd`, `TextReason`, and *(2026-12-23, W-9)* `NumbDurationLimit?`, `TimePermitStart?`, `TimePermitEnd?`, `ConditionsRowId?` | lookup set 1 |
+| `InstituteRow` | `RestrictionNumberId`, `InstituteId`, `InstituteName` | history set 5 *(was 4)*, lookup set 2 |
 | `ExistingPermitRow` | `PermitId`, `RestrictionNumberId`, `DateStart`, `DateEnd`, `NumbDurationLimit?`, `TimePermitStart?`, `TimePermitEnd?` | lookup set 3 |
 | `DeviceRow` | `ConditionsRowId`, `DeviceId` *(`DeviceName` removed 2026-11-10, E-8)* | history set 3, lookup set 4 |
+| `DayRow` *(2026-12-23, W-8; shared, `Models/RecordRows.cs`)* | `ConditionsRowId`, `NumbDayOfWeek` | history set 4, lookup set 5 |
 | `CreatedIdRow` | `CreatedId` | every save |
 
 `InstituteName` is joined in the procedures (amended 2026-11-08, I-15) from `ODSINTERNALDATA..A_LOCATION` (type "פנימייה"), `LEFT JOIN` with `ISNULL(name, '')`, so a missing lookup row still yields the id with an empty name (C-8). *(Amended 2026-11-10, E-8)* `DeviceName` is no longer joined: the device sets return ids only, the name is composed in `SP_AVIV_GET_DEVICES`, and the DTOs carry `IdntDeviceList: List<int>` (see [../devices/02-architecture.md](../devices/02-architecture.md)). The column names follow `SP_AVIV_GET_LOCATIONS` and are confirmed in SSMS before the first run (Q-9, Q-10). *(Amended 2026-11-09, I-22)* `ApproverName` is joined the same way from `ODSINTERNALDATA..A_WORKERS` (`IDNT_WORKER`, `TEXT_FIRST_NAME` + `TEXT_LAST_NAME`; assumed, confirmed in SSMS); `RecordPartsAssembler.ToApprover(id, name)` fills `ApproverDto.FullName`, and `RoleTitle` stays empty.
@@ -247,14 +256,16 @@ public class ApiErrorDto { public string Code { get; set; } = ""; public string 
 
 ## 8. Composing the history and the lookup (`PhoneRecordsAssembler`)
 
-*(Amended 2026-11-08, I-19)*
+*(Amended 2026-11-08, I-19; 2026-12-23, W-8, W-9)*
 
-1. Read the four history sets with `QueryMultiple`: sets 1 and 2 into one `PhoneRecordRow` list (same aliases; `IsPermit` tells them apart), then `DeviceRow`, then `InstituteRow`.
-2. Build lookups: devices by `ConditionsRowId`, institutes by `RestrictionNumberId`.
-3. Each `PhoneRecordRow` → `TraineePhoneRecordDto`: the flags copied, devices from `ConditionsRowId` (none when it is null), strings for dates and times; for a permit row also a `SourceRestrictionSummaryDto` from the `Source*` columns plus the institutes of its `RestrictionNumberId` (existing permits are not filled in the history – the client does not use them there).
+1. Read the five history sets with `QueryMultiple`: sets 1 and 2 into one `PhoneRecordRow` list (same aliases; `IsPermit` tells them apart), then `DeviceRow`, then `DayRow`, then `InstituteRow`.
+2. Build lookups: devices and days by `ConditionsRowId`, institutes by `RestrictionNumberId`.
+3. Each `PhoneRecordRow` → `TraineePhoneRecordDto`: the flags copied, devices and days from `ConditionsRowId` (none when it is null), strings for dates and times; for a permit row also a `SourceRestrictionSummaryDto` from the `Source*` columns – with the restriction's own duration and hours, and its devices and days from `SourceConditionsRowId` – plus the institutes of its `RestrictionNumberId` (existing permits are not filled in the history – the client does not use them there).
 4. Return the list; sorting is the client's (B-5).
 
-The lookup follows the same pattern: `SourceRestrictionRow` + institutes + existing permits (with their devices) → `SourceRestrictionSummaryDto` per phone number, grouped into `PhoneLookupResultDto` in the order of the request's numbers, each list sorted by `CodeRestrictionScope`, then "has institutes", then `DateStart` (spec 04 §2.7).
+The devices and days of all conditions rows arrive in the same two sets, so one pair of lookups serves a record, its source restriction and, in the lookup, the existing permits (an existing permit's conditions row is the permit itself, so its key is `PermitId`). `RecordPartsAssembler.ToDeviceIds` / `ToDayNumbers` take the lookup and the row id, and return an empty list when the id is null.
+
+The lookup follows the same pattern: `SourceRestrictionRow` (with its own conditions) + institutes + existing permits (with their devices and days) → `SourceRestrictionSummaryDto` per phone number, grouped into `PhoneLookupResultDto` in the order of the request's numbers, each list sorted by `CodeRestrictionScope`, then "has institutes", then `DateStart` (spec 04 §2.7).
 
 ---
 
@@ -264,21 +275,23 @@ Inside one transaction (`SET XACT_ABORT ON`):
 
 1. **Claim** the previous trainee row (`AVIV_TRAINEE_RESTRICTION_NUMBER`): set `LOGI_ACTIVE = 0` with the audit columns, `WHERE … = @IDNT_PREVIOUS AND LOGI_ACTIVE = 1 AND CAST(DATE_RESTRICTION_END AS DATE) >= @Today` (via the parent); `@@ROWCOUNT = 0` → `THROW 50409, 'idntPrevious', 1`.
 2. Deactivate the previous parent row (`AVIV_RESTRICTION_NUMBER`).
-3. Deactivate the previous inline conditions row and its `AVIV_PERMITS_DEVICE` rows (P-4).
+3. Deactivate the previous inline permit row and its `AVIV_PERMITS_DEVICE` and `AVIV_PERMITS_DAY` rows (P-4).
 4. Insert the `AVIV_FILE` row from `@TEXT_FILE` (D-13).
-5. Insert the new parent row (same number and scope, new dates, details, approval, file) and the new trainee row.
-6. If the request carries conditions (duration, hours or devices): insert the inline conditions row (`LOGI_RESTRICTION_INLINE_PERMIT = 1`, the trainee in `IDNT_TRAINEE`) and its device rows (`DISTINCT`).
+5. Insert the new parent row (same number and scope, new dates, the duration (W-3), details, approval, file) and the new trainee row.
+6. *(Amended 2026-12-23, W-4)* If the request sets a permit window (hours, devices or days – not the duration): insert the inline permit row (`LOGI_RESTRICTION_INLINE_PERMIT = 1`, the trainee in `IDNT_TRAINEE`, no duration) and its device and day rows (`DISTINCT`).
 7. **Re-point** the active user permits: `UPDATE AVIV_PERMITS_FOR_RESTRICTION SET IDNT_AVIV_RESTRICTION_TABLE = @NewParentId, <audit> WHERE IDNT_AVIV_RESTRICTION_TABLE = @OldParentId AND CODE_RESTRICTION_TYPE = <number restriction> AND LOGI_RESTRICTION_INLINE_PERMIT = 0 AND LOGI_ACTIVE = 1` (D-1).
 8. `SELECT @NewTraineeRowId AS CreatedId`.
 
-The permit update is the same shape without steps 2, 5 and 7: claim the previous permit, check its restriction (409 if ended, B-3) and the dates (400), insert file, insert the new permit row and devices, deactivate the old devices, return the new id.
+The permit update is the same shape without steps 2, 5 and 7: claim the previous permit, check its restriction (409 if ended, B-3), the dates (400) and the duration against the restriction's (400, W-10), insert file, insert the new permit row with its devices and days, deactivate the old devices and days, return the new id.
+
+*(2026-12-23, W-10)* Step 5 does not check the permits that already sit on the restriction against the new duration, just as it does not check them against the new dates (P-11): a permit that is no longer longer than the restriction stays as it is until someone edits it.
 
 ---
 
 ## 10. Create flows
 
-- **Restriction**: normalize and de-duplicate the numbers; for each number get-or-create the `AVIV_LIST_PHONE_NUMBER` row (insert with `WHERE NOT EXISTS`, then re-select; concurrent saves are serialized with `sp_getapplock`, I-13, amended 2026-11-08 – there is no unique index); insert the file row once; for every trainee × number insert the parent (scope 2), the trainee row, the inline conditions row and its devices when conditions exist; return all created trainee row ids (P-12, one transaction, all or nothing).
-- **Permit**: check the source restriction (409), check the dates (400), insert the file row, for every trainee insert the permit row (`LOGI_RESTRICTION_INLINE_PERMIT = 0`) and its devices; return the created permit ids.
+- **Restriction**: normalize and de-duplicate the numbers; for each number get-or-create the `AVIV_LIST_PHONE_NUMBER` row (insert with `WHERE NOT EXISTS`, then re-select; concurrent saves are serialized with `sp_getapplock`, I-13, amended 2026-11-08 – there is no unique index); insert the file row once; for every trainee × number insert the parent (scope 2, with the duration – W-3), the trainee row, and – when a permit window is set (W-4) – the inline permit row with its devices and days; return all created trainee row ids (P-12, one transaction, all or nothing).
+- **Permit**: check the source restriction (409), check the dates (400), check the duration against the restriction's (400, W-10), insert the file row, for every trainee insert the permit row (`LOGI_RESTRICTION_INLINE_PERMIT = 0`) with its devices and days; return the created permit ids.
 
 ---
 
